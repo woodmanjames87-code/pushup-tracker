@@ -99,7 +99,29 @@ function setupEventListeners() {
     setupLeaderboardListeners();
     setupSettingsAccordionListeners();
     setupSettingsListeners();
+    setupDataManagementListeners();
     setupPullToRefresh();
+}
+
+function setupDataManagementListeners() {
+    document.getElementById("btn-clear-exercise-cloud")?.addEventListener("click", () => {
+        Store.nukeExerciseCloudData(Store.state.currentExercise);
+    });
+    document.getElementById("btn-clear-local-data")?.addEventListener("click", () => {
+        Store.clearLocalData();
+    });
+    document.getElementById("btn-clear-cloud-data")?.addEventListener("click", () => {
+        Store.nukeCloudData();
+    });
+    document.getElementById("btn-mock-leaderboard")?.addEventListener("click", () => {
+        Store.injectMockLeaderboard();
+    });
+    document.getElementById("btn-seed-test-data")?.addEventListener("click", () => {
+        Store.seedTestData();
+    });
+    document.getElementById("btn-force-reload")?.addEventListener("click", () => {
+        location.reload();
+    });
 }
 
 function setupOverviewListeners() {

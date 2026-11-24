@@ -18,15 +18,54 @@ export const EXERCISE_LIB = {
     plank: { name: "Plank", iconId: "#icon-plank", unit: "seconds", minGoal: 60, target: "Core" },
 };
 
+const DEFAULT_ENABLED_EXERCISES = Object.keys(EXERCISE_LIB);
+
+function isRecord(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function readStoredValue(key) {
+    try {
+        return localStorage.getItem(key);
+    } catch (error) {
+        console.error(`Unable to read local storage key "${key}".`, error);
+        return null;
+    }
+}
+
+function readEnabledExercises() {
+    const raw = readStoredValue("enabled_exercises");
+    if (!raw) return [...DEFAULT_ENABLED_EXERCISES];
+
+    try {
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) throw new TypeError("Enabled exercises must be an array.");
+
+        const enabled = [...new Set(parsed)].filter(
+            (exerciseId) =>
+                typeof exerciseId === "string" && Object.prototype.hasOwnProperty.call(EXERCISE_LIB, exerciseId),
+        );
+        return enabled.length > 0 ? enabled : [...DEFAULT_ENABLED_EXERCISES];
+    } catch (error) {
+        console.error("Invalid saved enabled exercises; using defaults.", error);
+        return [...DEFAULT_ENABLED_EXERCISES];
+    }
+}
+
+function readCurrentExercise() {
+    const savedExercise = readStoredValue("lastExercise");
+    return savedExercise && Object.prototype.hasOwnProperty.call(EXERCISE_LIB, savedExercise)
+        ? savedExercise
+        : DEFAULT_ENABLED_EXERCISES[0];
+}
+
 /*************************************************
  * 2. GLOBAL STATE (Mutable Object)
  *************************************************/
-const savedEnabled = localStorage.getItem("enabled_exercises");
-
 export const state = {
     // Current Selections
-    currentExercise: localStorage.getItem("lastExercise") || "pushups",
-    enabledExercises: savedEnabled ? JSON.parse(savedEnabled) : Object.keys(EXERCISE_LIB),
+    currentExercise: readCurrentExercise(),
+    enabledExercises: readEnabledExercises(),
     currentPageIndex: 0,
     // UI/App Flow
     selectedEditDate: getTodayId(),
@@ -111,11 +150,20 @@ export function getPreviousPeriodId(type, currentId) {
  * 4. IO PERSISTENCE & DATA MANAGEMENT
  *************************************************/
 export function loadData() {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    const data = raw ? JSON.parse(raw) : {};
+    const raw = readStoredValue(STORAGE_KEY);
+    let data = {};
+    if (raw) {
+        try {
+            const parsed = JSON.parse(raw);
+            if (!isRecord(parsed)) throw new TypeError("Workout data must be an object.");
+            data = parsed;
+        } catch (error) {
+            console.error("Invalid saved workout data; using an empty local data set.", error);
+        }
+    }
 
-    if (!data.settings) data.settings = {};
-    if (!data.settings.goals) data.settings.goals = {};
+    if (!isRecord(data.settings)) data.settings = {};
+    if (!isRecord(data.settings.goals)) data.settings.goals = {};
 
     state.enabledExercises.forEach((exId) => {
         if (!data.settings.goals[exId]) {
@@ -634,7 +682,7 @@ export function getQuickWeekly(exerciseId) {
 /*************************************************
  * CLEAR LOCAL DATA - IMPORT - EXPORT
  *************************************************/
-window.clearLocalData = function () {
+export function clearLocalData() {
     // 1. Check if the user is logged in
     const user = auth?.currentUser;
 
@@ -658,78 +706,263 @@ window.clearLocalData = function () {
         showToast("Local database cleared.");
         // location.reload();
     }
-};
+}
+window.clearLocalData = clearLocalData;
+
+const BACKUP_FORMAT = "dailygrind-backup";
+const BACKUP_VERSION = 1;
+
+function isValidDateKey(dateKey) {
+    if (typeof dateKey !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return false;
+    const date = new Date(`${dateKey}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === dateKey;
+}
+
+function validateWorkoutLogs(workouts) {
+    if (!isRecord(workouts)) throw new TypeError("Workout logs must be an object.");
+
+    const validated = {};
+    Object.entries(workouts).forEach(([dateKey, day]) => {
+        if (!isValidDateKey(dateKey)) throw new TypeError(`Invalid workout date: ${dateKey}`);
+        if (!isRecord(day)) throw new TypeError(`Workout data for ${dateKey} must be an object.`);
+
+        const validatedDay = {};
+        Object.entries(day).forEach(([exerciseId, sets]) => {
+            if (!Object.prototype.hasOwnProperty.call(EXERCISE_LIB, exerciseId)) {
+                throw new TypeError(`Unknown exercise "${exerciseId}" on ${dateKey}.`);
+            }
+            if (
+                !Array.isArray(sets) ||
+                !sets.every((value) => typeof value === "number" && Number.isFinite(value) && value > 0)
+            ) {
+                throw new TypeError(`Sets for ${exerciseId} on ${dateKey} must be finite positive numbers.`);
+            }
+            validatedDay[exerciseId] = [...sets];
+        });
+        validated[dateKey] = validatedDay;
+    });
+    return validated;
+}
+
+function validateGoal(goal, label) {
+    if (!isRecord(goal)) throw new TypeError(`${label} must be an object.`);
+
+    const validated = {};
+    if (goal.manualGoal !== undefined) {
+        if (!Number.isSafeInteger(goal.manualGoal) || goal.manualGoal <= 0 || goal.manualGoal > 999) {
+            throw new TypeError(`${label} manual goal must be a positive safe integer no greater than 999.`);
+        }
+        validated.manualGoal = goal.manualGoal;
+    }
+    if (goal.goalMode !== undefined) {
+        if (goal.goalMode !== "auto" && goal.goalMode !== "manual") {
+            throw new TypeError(`${label} has an invalid goal mode.`);
+        }
+        validated.goalMode = goal.goalMode;
+    }
+    if (goal.thresholdMode !== undefined) {
+        if (goal.thresholdMode !== "recommended" && goal.thresholdMode !== "custom") {
+            throw new TypeError(`${label} has an invalid threshold mode.`);
+        }
+        validated.thresholdMode = goal.thresholdMode;
+    }
+    if (goal.onTrackDays !== undefined) {
+        if (!Number.isSafeInteger(goal.onTrackDays) || goal.onTrackDays < 1 || goal.onTrackDays > 6) {
+            throw new TypeError(`${label} on-track days must be an integer from 1 to 6.`);
+        }
+        validated.onTrackDays = goal.onTrackDays;
+    }
+    return validated;
+}
+
+function validateBackupSettings(settings) {
+    if (settings === undefined) return undefined;
+    if (!isRecord(settings)) throw new TypeError("Backup settings must be an object.");
+
+    const validated = {};
+    if (settings.username !== undefined) {
+        if (typeof settings.username !== "string" || settings.username.length > 256) {
+            throw new TypeError("Backup username must be a string no longer than 256 characters.");
+        }
+        validated.username = settings.username;
+    }
+    if (settings.thresholdMode !== undefined) {
+        if (settings.thresholdMode !== "recommended" && settings.thresholdMode !== "custom") {
+            throw new TypeError("Backup threshold mode is invalid.");
+        }
+        validated.thresholdMode = settings.thresholdMode;
+    }
+    if (settings.goals !== undefined) {
+        if (!isRecord(settings.goals)) throw new TypeError("Backup goals must be an object.");
+        validated.goals = {};
+        Object.entries(settings.goals).forEach(([exerciseId, goal]) => {
+            if (!Object.prototype.hasOwnProperty.call(EXERCISE_LIB, exerciseId)) {
+                throw new TypeError(`Backup goal references unknown exercise "${exerciseId}".`);
+            }
+            validated.goals[exerciseId] = validateGoal(goal, `Goal for ${exerciseId}`);
+        });
+    }
+    if (settings.manualGoal !== undefined || settings.goalMode !== undefined || settings.onTrackDays !== undefined) {
+        const legacyGoal = {};
+        ["manualGoal", "goalMode", "onTrackDays"].forEach((key) => {
+            if (settings[key] !== undefined) legacyGoal[key] = settings[key];
+        });
+        validated.goals = validated.goals || {};
+        validated.goals.pushups = {
+            ...(validated.goals.pushups || {}),
+            ...validateGoal(legacyGoal, "Legacy pushup goal"),
+        };
+    }
+
+    return validated;
+}
+
+function validateEnabledExercises(exercises) {
+    if (
+        !Array.isArray(exercises) ||
+        exercises.length === 0 ||
+        !exercises.every(
+            (exerciseId) =>
+                typeof exerciseId === "string" && Object.prototype.hasOwnProperty.call(EXERCISE_LIB, exerciseId),
+        ) ||
+        new Set(exercises).size !== exercises.length
+    ) {
+        throw new TypeError("Enabled exercises must be a non-empty array of unique known exercises.");
+    }
+    return [...exercises];
+}
+
+function parseBackup(jsonString) {
+    const parsed = JSON.parse(jsonString);
+    if (!isRecord(parsed)) throw new TypeError("Backup must contain a JSON object.");
+
+    let workouts;
+    let settings;
+    let enabledExercises;
+
+    if (parsed.format !== undefined) {
+        const allowedKeys = new Set(["format", "version", "workouts", "settings", "enabledExercises"]);
+        if (
+            parsed.format !== BACKUP_FORMAT ||
+            parsed.version !== BACKUP_VERSION ||
+            !isRecord(parsed.workouts) ||
+            Object.keys(parsed).some((key) => !allowedKeys.has(key))
+        ) {
+            throw new TypeError("Backup format or version is unsupported.");
+        }
+        workouts = parsed.workouts;
+        settings = parsed.settings;
+        enabledExercises =
+            parsed.enabledExercises === undefined ? undefined : validateEnabledExercises(parsed.enabledExercises);
+    } else {
+        const legacyWorkouts = {};
+        Object.entries(parsed).forEach(([key, value]) => {
+            if (key === "settings") {
+                settings = value;
+            } else if (key === "lastUpdated") {
+                if (typeof value !== "string" || Number.isNaN(Date.parse(value))) {
+                    throw new TypeError("Backup lastUpdated value is invalid.");
+                }
+            } else {
+                if (!isValidDateKey(key)) throw new TypeError(`Unexpected backup field: ${key}`);
+                legacyWorkouts[key] = value;
+            }
+        });
+        workouts = legacyWorkouts;
+    }
+
+    return {
+        workouts: validateWorkoutLogs(workouts),
+        settings: validateBackupSettings(settings),
+        enabledExercises,
+    };
+}
 
 export function smartImport(jsonString) {
     try {
-        const imported = JSON.parse(jsonString);
+        const imported = parseBackup(jsonString);
         const current = loadData();
         let newEntries = 0;
         let mergedEntries = 0;
 
-        // 1. Filter out metadata keys to focus strictly on valid date tracking items
-        const dateKeys = Object.keys(imported).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k));
-
-        dateKeys.forEach((date) => {
-            const incomingDay = imported[date];
-
-            // Safety fallback check to confirm it's an object structure
-            if (!incomingDay || typeof incomingDay !== "object" || Array.isArray(incomingDay)) return;
-
-            // --- CASE 1: BRAND NEW DATE KEY ---
-            if (!current[date]) {
-                current[date] = incomingDay;
-                newEntries++;
+        Object.entries(imported.workouts).forEach(([dateKey, incomingDay]) => {
+            const hadLocalDate = isRecord(current[dateKey]) || Array.isArray(current[dateKey]);
+            if (!isRecord(current[dateKey])) {
+                current[dateKey] = {};
+            } else if (Array.isArray(current[dateKey])) {
+                current[dateKey] = { pushups: [...current[dateKey]] };
             }
-            // --- CASE 2: EXISTING DATE KEY (SMART MERGE) ---
-            else {
-                let dateWasUpdated = false;
 
-                Object.keys(incomingDay).forEach((exId) => {
-                    const incomingSets = incomingDay[exId];
-                    if (!Array.isArray(incomingSets)) return;
-
-                    // If local data doesn't have this exercise yet, drop the sets right in
-                    if (!current[date][exId]) {
-                        current[date][exId] = [...incomingSets];
-                        dateWasUpdated = true;
-                    }
-                    // Otherwise, merge individual sets carefully to eliminate duplicates
-                    else {
-                        incomingSets.forEach((setVolume) => {
-                            const numVolume = Number(setVolume);
-
-                            // Find out how many times this exact rep count exists locally vs incoming
-                            const localCount = current[date][exId].filter((v) => v === numVolume).length;
-                            const incomingCount = incomingSets.filter((v) => v === numVolume).length;
-
-                            // Only push the set if the local data has fewer instances of it than the incoming file
-                            if (localCount < incomingCount) {
-                                current[date][exId].push(numVolume);
-                                dateWasUpdated = true;
-                            }
-                        });
-                    }
+            let dateWasUpdated = false;
+            Object.entries(incomingDay).forEach(([exerciseId, incomingSets]) => {
+                const localSets = Array.isArray(current[dateKey][exerciseId]) ? current[dateKey][exerciseId] : [];
+                const remainingCounts = new Map();
+                incomingSets.forEach((value) => remainingCounts.set(value, (remainingCounts.get(value) || 0) + 1));
+                localSets.forEach((value) => {
+                    const remaining = remainingCounts.get(value) || 0;
+                    if (remaining > 0) remainingCounts.set(value, remaining - 1);
                 });
 
-                if (dateWasUpdated) mergedEntries++;
-            }
+                const mergedSets = [...localSets];
+                incomingSets.forEach((value) => {
+                    const remaining = remainingCounts.get(value) || 0;
+                    if (remaining > 0) {
+                        mergedSets.push(value);
+                        remainingCounts.set(value, remaining - 1);
+                        dateWasUpdated = true;
+                    }
+                });
+                current[dateKey][exerciseId] = mergedSets;
+            });
+
+            if (!hadLocalDate) newEntries++;
+            else if (dateWasUpdated) mergedEntries++;
         });
 
-        // 2. Commit back to local systems, alert, and refresh layout state
+        if (imported.settings) {
+            const currentSettings = isRecord(current.settings) ? current.settings : {};
+            const importedSettings = imported.settings;
+            current.settings = { ...currentSettings, ...importedSettings };
+            if (importedSettings.goals) {
+                const currentGoals = isRecord(currentSettings.goals) ? currentSettings.goals : {};
+                current.settings.goals = { ...currentGoals };
+                Object.entries(importedSettings.goals).forEach(([exerciseId, goal]) => {
+                    current.settings.goals[exerciseId] = {
+                        ...(isRecord(currentGoals[exerciseId]) ? currentGoals[exerciseId] : {}),
+                        ...goal,
+                    };
+                });
+            }
+        }
+
+        if (imported.enabledExercises) {
+            localStorage.setItem("enabled_exercises", JSON.stringify(imported.enabledExercises));
+            state.enabledExercises = [...imported.enabledExercises];
+        }
+
         saveData(current);
         alert(`Import Complete!\nAdded: ${newEntries} new days\nUpdated: ${mergedEntries} existing days.`);
         location.reload();
-    } catch (e) {
-        alert("Invalid file format.");
-        console.error("❌ Import Failed:", e);
+    } catch (error) {
+        alert(`Import failed: ${error.message}`);
+        console.error("❌ Import Failed:", error);
     }
 }
 
 export async function exportData() {
-    // 1. Grab everything from local storage
-    const data = localStorage.getItem(STORAGE_KEY) || "{}";
-    const blob = new Blob([data], { type: "application/json" });
+    const data = loadData();
+    const workouts = {};
+    Object.keys(data).forEach((key) => {
+        if (isValidDateKey(key)) workouts[key] = data[key];
+    });
+    const backup = {
+        format: BACKUP_FORMAT,
+        version: BACKUP_VERSION,
+        workouts,
+        settings: validateBackupSettings(data.settings) || {},
+        enabledExercises: [...state.enabledExercises],
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
 
     // 2. Format the filename using your Local Time helper
     // Result: DailyGrind-Backup-2026-03-26-2150.json
@@ -765,7 +998,7 @@ export async function exportData() {
     URL.revokeObjectURL(url);
 }
 
-window.nukeCloudData = async function () {
+export async function nukeCloudData() {
     if (!auth?.currentUser) return (console.error("No user logged in."), showToast("No user logged in."));
     const user = auth?.currentUser;
     if (!user) return;
@@ -805,8 +1038,10 @@ window.nukeCloudData = async function () {
         console.error("❌ Nuke failed:", err);
         showToast("❌ Nuke failed:", err);
     }
-};
-window.nukeExerciseCloudData = async function (exerciseId) {
+}
+window.nukeCloudData = nukeCloudData;
+
+export async function nukeExerciseCloudData(exerciseId) {
     if (!auth?.currentUser) return (console.error("No user logged in."), showToast("No user logged in."));
     if (!exerciseId) return;
 
@@ -875,9 +1110,11 @@ window.nukeExerciseCloudData = async function (exerciseId) {
         console.error(`❌ Exercise cloud nuke failed:`, err);
         showToast(`❌ Nuke failed.`);
     }
-};
+}
+window.nukeExerciseCloudData = nukeExerciseCloudData;
 
-function injectMockLeaderboard() {
+export function injectMockLeaderboard() {
+    const lbList = elements.leaderboard.list;
     if (!lbList) {
         console.error("❌ Could not find #lb-list");
         return;
@@ -924,7 +1161,7 @@ function injectMockLeaderboard() {
     showToast("✅ Mock users added to Leaderboard.");
 }
 // PUSHUPS ONLY TEST DATA SEEDER
-window.seedTestData = function seedTestData() {
+export function seedTestData() {
     const message =
         "Warning: This will overwrite your entire pushup history and settings with test data. Are you sure you want to proceed?";
 
@@ -956,7 +1193,8 @@ window.seedTestData = function seedTestData() {
                     { length: Math.floor(Math.random() * 3) + 1 },
                     () => Math.floor(Math.random() * 20) + 30,
                 ),
-            };
+            }
+            window.seedTestData = seedTestData;
         }
     }
 

@@ -1,4 +1,4 @@
-const VERSION = "v5.0.7.1"; // Increment this to update the app
+const VERSION = "v5.0.7.2"; // Increment this to update the app
 const CACHE_NAME = `DailyGrind-${VERSION}`;
 
 const ASSETS = [
@@ -16,6 +16,9 @@ const ASSETS = [
     "js/ui.js",
     "js/main.js",
     "js/vendor/chart.js",
+    "js/vendor/firebase/firebase-app.js",
+    "js/vendor/firebase/firebase-auth.js",
+    "js/vendor/firebase/firebase-firestore.js",
     // --- Manifest & Icons ---
     "webmanifest.json",
     "img/Google_G_logo.png",
@@ -31,6 +34,25 @@ const ASSETS = [
     "img/bg/bg-dips.webp",
 ];
 
+const REQUIRED_ASSETS = new Set([
+    "./",
+    "index.html",
+    "css/variables.css",
+    "css/base.css",
+    "css/layout.css",
+    "css/components.css",
+    "js/init-firebase.js",
+    "js/dom.js",
+    "js/store.js",
+    "js/ui.js",
+    "js/main.js",
+    "js/vendor/chart.js",
+    "js/vendor/firebase/firebase-app.js",
+    "js/vendor/firebase/firebase-auth.js",
+    "js/vendor/firebase/firebase-firestore.js",
+    "webmanifest.json",
+]);
+
 // 1. Install
 self.addEventListener("install", (event) => {
     // 1. Force the SW to take over immediately
@@ -43,7 +65,7 @@ self.addEventListener("install", (event) => {
                 ASSETS.map((url) => {
                     return cache.add(url).catch((err) => {
                         console.error(`PWA: Failed to cache file: ${url}`, err);
-                        // We don't re-throw the error, so the SW keeps installing
+                        if (REQUIRED_ASSETS.has(url)) throw err;
                     });
                 }),
             );

@@ -452,14 +452,14 @@
                                     </button>
                                 </div>
                                 <div class="danger-zone">
-                                    <button onclick="nukeExerciseCloudData()" class="btn-danger" type="button">
+                                    <button id="btn-clear-exercise-cloud" class="btn-danger" type="button">
                                         CLEAR <span class="settings-exercise-name">CURRENT EXERCISE</span> DATA <br />
                                         (Keeps other exercises and user info intact)
                                     </button>
-                                    <button onclick="clearLocalData()" class="btn-danger" type="button">
+                                    <button id="btn-clear-local-data" class="btn-danger" type="button">
                                         Clear All Local Data
                                     </button>
-                                    <button onclick="window.nukeCloudData()" class="btn-danger" type="button">
+                                    <button id="btn-clear-cloud-data" class="btn-danger" type="button">
                                         CLEAR CLOUD + LOCAL DATA <br />
                                         DELETE EVERYTHING
                                     </button>
@@ -477,13 +477,13 @@
                             <h3 class="label-danger">🛠️ Debug Operations</h3>
                             <p class="label-tiny">Current User: <span id="debug-uid"></span></p>
                             <div class="danger-zone">
-                                <button onclick="injectMockLeaderboard()" class="btn-secondary" type="button">
+                                <button id="btn-mock-leaderboard" class="btn-secondary" type="button">
                                     Mock Leaderboard
                                 </button>
-                                <button onclick="seedTestData()" class="btn-secondary" type="button">
+                                <button id="btn-seed-test-data" class="btn-secondary" type="button">
                                     Seed Pushup Data
                                 </button>
-                                <button onclick="location.reload()" class="btn-secondary" type="button">
+                                <button id="btn-force-reload" class="btn-secondary" type="button">
                                     Force Reload
                                 </button>
                             </div>

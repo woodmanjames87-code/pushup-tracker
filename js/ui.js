@@ -623,10 +623,9 @@ function refreshStateAndUI() {
     showPage(hash ? hash.replace("-page", "") : "tracker");
 
     // Ensure this runs BEFORE buildExerciseMenu()
-    const savedExercise = localStorage.getItem("lastExercise");
-
-    // Check if the saved ID actually exists in our library, otherwise default to 'pushups'
-    state.currentExercise = savedExercise && EXERCISE_LIB[savedExercise] ? savedExercise : Object.keys(EXERCISE_LIB)[0];
+    if (!Object.prototype.hasOwnProperty.call(EXERCISE_LIB, state.currentExercise)) {
+        state.currentExercise = Object.keys(EXERCISE_LIB)[0];
+    }
 
     // --- 4. DATA REFRESH (Local) ---
     loadCurrentUsername();
@@ -914,8 +913,7 @@ function renderOverview() {
     const template = document.getElementById("exercise-card-template");
 
     // 2. Determine which exercises to show
-    const rawEnabled = localStorage.getItem("enabled_exercises");
-    const enabledList = rawEnabled ? JSON.parse(rawEnabled) : Object.keys(EXERCISE_LIB);
+    const enabledList = state.enabledExercises;
 
     // 3. Loop and Build
     enabledList.forEach((id) => {
@@ -1324,17 +1322,36 @@ async function fetchLeaderboard(passedFilter = null) {
             const isMe = user.uid === auth?.currentUser?.uid;
             const displayScore = filter === "stats.daily" ? user.todayScore : user.score;
 
-            const row = `
-                <div class="lb-row ${isMe ? "is-me" : ""}">
-                    <span class="lb-rank">${index + 1}</span>
-                    <span class="lb-name">${user.username}</span>
-                    <div style="text-align:right">
-                        <span class="lb-score">${displayScore.toLocaleString()}</span>
-                        ${filter === "stats.daily" ? `<span style="font-size:0.75rem; opacity:0.6; display:block;">Yest: ${user.yesterdayScore}</span>` : ""}
-                    </div>
-                </div>
-            `;
-            el.list.insertAdjacentHTML("beforeend", row);
+            const row = document.createElement("div");
+            row.className = `lb-row${isMe ? " is-me" : ""}`;
+
+            const rank = document.createElement("span");
+            rank.className = "lb-rank";
+            rank.textContent = String(index + 1);
+
+            const name = document.createElement("span");
+            name.className = "lb-name";
+            name.textContent = user.username || "Anonymous";
+
+            const scoreContainer = document.createElement("div");
+            scoreContainer.style.textAlign = "right";
+
+            const score = document.createElement("span");
+            score.className = "lb-score";
+            score.textContent = displayScore.toLocaleString();
+            scoreContainer.append(score);
+
+            if (filter === "stats.daily") {
+                const yesterdayScore = document.createElement("span");
+                yesterdayScore.style.fontSize = "0.75rem";
+                yesterdayScore.style.opacity = "0.6";
+                yesterdayScore.style.display = "block";
+                yesterdayScore.textContent = `Yest: ${user.yesterdayScore}`;
+                scoreContainer.append(yesterdayScore);
+            }
+
+            row.append(rank, name, scoreContainer);
+            el.list.append(row);
         });
     } catch (err) {
         console.error("Leaderboard failed:", err);
@@ -1534,7 +1551,7 @@ async function fetchAndRenderMatrix(matrixTimeframe = null) {
             const formattedName = truncateUsername(userRow.name);
 
             html += `<tr class="${isMe ? "is-me" : ""}">`;
-            html += `<td>${formattedName}</td>`; // Use the newly formatted name here
+            html += `<td>${escapeHtml(formattedName)}</td>`;
 
             // Generate individual cells with logic for zeros and crowns
             exercises.forEach((ex) => {
@@ -1566,6 +1583,15 @@ async function fetchAndRenderMatrix(matrixTimeframe = null) {
         console.error("Matrix failed:", err);
         el.matrixViewContainer.innerHTML = `<p style="text-align:center; opacity:0.5; margin-top:40px;">Failed to load matrix view.</p>`;
     }
+}
+
+function escapeHtml(value) {
+    return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
 }
 /***********************
  * Utilities

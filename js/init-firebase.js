@@ -1,7 +1,7 @@
 // js/init-firebase.js
 import { elements } from "./dom.js";
 import { refreshStateAndUI, getDisplayUsername, showToast } from "./ui.js";
-import { initializeApp } from "https://www.gstatic.com/firebasejs/12.8.0/firebase-app.js";
+import { initializeApp } from "./vendor/firebase/firebase-app.js";
 import {
     getAuth,
     signInWithPopup,
@@ -9,7 +9,7 @@ import {
     onAuthStateChanged,
     signInWithEmailAndPassword,
     updateProfile,
-} from "https://www.gstatic.com/firebasejs/12.8.0/firebase-auth.js";
+} from "./vendor/firebase/firebase-auth.js";
 import {
     getFirestore,
     initializeFirestore,
@@ -27,7 +27,7 @@ import {
     getDocs,
     getDocsFromServer, // 🚀 Added to force leaderboard cloud-bypassing
     where,
-} from "https://www.gstatic.com/firebasejs/12.8.0/firebase-firestore.js";
+} from "./vendor/firebase/firebase-firestore.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyCPXMYnQufpyWx6zXznDpJtMukbtLA-Vfo",
@@ -164,19 +164,17 @@ export async function initAuthListener() {
                 };
 
                 const storeModule = await import("./store.js");
-                const storageKey = storeModule.STORAGE_KEY || "workout-data";
+                const localData = storeModule.loadData();
+                const hasLocalWorkouts = Object.keys(localData).some((key) => /^\d{4}-\d{2}-\d{2}$/.test(key));
 
-                const localRaw = localStorage.getItem(storageKey);
-                const localData = localRaw ? JSON.parse(localRaw) : {};
-
-                if (Object.keys(localData).length === 0) {
+                if (!hasLocalWorkouts && !localData.lastUpdated) {
                     const userRef = doc(getDb(), "users", user.uid);
 
                     try {
                         const userSnap = await getDoc(userRef);
 
                         if (userSnap.exists() && userSnap.data().workouts) {
-                            localStorage.setItem(storageKey, JSON.stringify(userSnap.data().workouts));
+                            localStorage.setItem(storeModule.STORAGE_KEY, JSON.stringify(userSnap.data().workouts));
                         }
                     } catch (error) {
                         console.warn(
@@ -216,14 +214,12 @@ async function startCloudSync() {
             const finalAlias = alias || user.displayName || "Anonymous";
 
             const storeModule = await import("./store.js");
-            const storageKey = storeModule.STORAGE_KEY || "workout-data";
-            const localRaw = localStorage.getItem(storageKey);
-            const localData = localRaw ? JSON.parse(localRaw) : {};
+            const localData = storeModule.loadData();
 
             if (!localData.settings) localData.settings = {};
             localData.settings.username = finalAlias;
             localData.lastUpdated = new Date().toISOString();
-            localStorage.setItem(storageKey, JSON.stringify(localData));
+            localStorage.setItem(storeModule.STORAGE_KEY, JSON.stringify(localData));
 
             const activeExerciseId = storeModule.state.currentExercise || "pushups";
             const compiledStats = storeModule.computeStats(activeExerciseId);
