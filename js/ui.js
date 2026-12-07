@@ -8,11 +8,14 @@ import { state, computeStats, getQuickWeekly, EXERCISE_LIB, debounceSave, loadDa
 /*************************************************
  * NAVIGATION
  *************************************************/
+let pageTransitionId = 0;
+
 function showPage(pageId) {
     const indexMap = { overview: 0, tracker: 1, leaderboard: 2, settings: 3 };
     const newIndex = indexMap[pageId];
     if (newIndex === state.currentPageIndex && document.readyState === "complete") return; // Don't animate if already here
 
+    const transitionId = ++pageTransitionId;
     const direction = newIndex > state.currentPageIndex ? "right" : "left";
     const pageIds = ["overview", "tracker", "leaderboard", "settings"];
 
@@ -29,11 +32,16 @@ function showPage(pageId) {
             el.classList.remove("slide-active", "slide-from-left", "slide-from-right", "exit-left", "exit-right");
 
             // Start position
-            el.classList.add(direction === "right" ? "slide-from-right" : "slide-from-left");
-
-            void el.offsetWidth; // Force reflow
-
-            el.classList.add("slide-active");
+            const startClass = direction === "right" ? "slide-from-right" : "slide-from-left";
+            el.classList.add(startClass);
+            requestAnimationFrame(() => {
+                if (transitionId !== pageTransitionId || !el.classList.contains(startClass)) return;
+                requestAnimationFrame(() => {
+                    if (transitionId === pageTransitionId && el.classList.contains(startClass)) {
+                        el.classList.add("slide-active");
+                    }
+                });
+            });
         } else if (el.classList.contains("slide-active")) {
             // --- OUTGOING PAGE ---
             el.classList.remove("slide-active");
@@ -41,6 +49,8 @@ function showPage(pageId) {
 
             // Wait for animation to finish before hiding
             setTimeout(() => {
+                if (transitionId !== pageTransitionId) return;
+                if (state.currentPageIndex === indexMap[id]) return;
                 el.style.display = "none";
                 el.classList.remove("exit-left", "exit-right");
             }, 300); // Matches CSS transition time
@@ -480,8 +490,6 @@ function buildExerciseToggles() {
 
     // 1. Use a Document Fragment to build "offline" for better performance
     const fragment = document.createDocumentFragment();
-    container.innerHTML = "";
-
     Object.keys(EXERCISE_LIB).forEach((exId) => {
         const config = EXERCISE_LIB[exId];
         const isEnabled = state.enabledExercises.includes(exId);
@@ -529,7 +537,7 @@ function buildExerciseToggles() {
     });
 
     // 2. Inject the entire fragment at once
-    container.appendChild(fragment);
+    container.replaceChildren(fragment);
 }
 // 2. CONSTRUCTOR: Builds the HTML for the menu
 function buildExerciseMenu() {
@@ -686,8 +694,10 @@ function updateTrackerDisplay() {
     if (elGoal) elGoal.innerText = `Goal: ${formatExerciseVolume(s.dailyGoal, s.isSeconds)}`;
 
     const pct = s.todayTotal / s.dailyGoal;
-    if (elements.ui.greenBar) elements.ui.greenBar.style.width = Math.min(pct, 1) * 100 + "%";
-    if (elements.ui.blueBar) elements.ui.blueBar.style.width = pct > 1 ? Math.min(pct - 1, 1) * 100 + "%" : "0%";
+    if (elements.ui.greenBar) elements.ui.greenBar.style.setProperty("--fill-scale", Math.min(pct, 1));
+    if (elements.ui.blueBar) {
+        elements.ui.blueBar.style.setProperty("--fill-scale", pct > 1 ? Math.min(pct - 1, 1) : 0);
+    }
 
     if (elements.ui.restStreakTag) {
         elements.ui.restStreakTag.style.display = s.restStreak > 1 ? "inline-flex" : "none";
@@ -705,8 +715,12 @@ function updateTrackerDisplay() {
         elAvg30.innerText = `Avg: ${formatExerciseVolume(Math.round(s.avg30), s.isSeconds)}/day`;
     }
 
-    if (elements.ui.trendFill)
-        elements.ui.trendFill.style.width = Math.min((s.total30 / s.thirtyImprov) * 100, 100) + "%";
+    if (elements.ui.trendFill) {
+        elements.ui.trendFill.style.setProperty(
+            "--fill-scale",
+            Math.min((s.total30 / s.thirtyImprov) * 100, 100) / 100,
+        );
+    }
     if (elements.ui.trendLabel) {
         elements.ui.trendLabel.innerText = s.trend.label;
         elements.ui.trendLabel.style.color = s.trend.color;
@@ -791,7 +805,10 @@ function updateTrackerDisplay() {
             elMilestone.innerText = `NEXT MILESTONE: ${formatExerciseVolume(s.nextMilestone, s.isSeconds)}`;
 
         if (elements.ui.milestoneFill) {
-            elements.ui.milestoneFill.style.width = Math.min((s.allTimeTotal / s.nextMilestone) * 100, 100) + "%";
+            elements.ui.milestoneFill.style.setProperty(
+                "--fill-scale",
+                Math.min(s.allTimeTotal / s.nextMilestone, 1),
+            );
         }
 
         const total = s.allTimeTotal || 1;
@@ -811,7 +828,7 @@ function updateTrackerDisplay() {
         if (elMilestone)
             elMilestone.innerText = `NEXT MILESTONE: ${formatExerciseVolume(defaultMilestone, s.isSeconds)}`;
 
-        if (elements.ui.milestoneFill) elements.ui.milestoneFill.style.width = "0%";
+        if (elements.ui.milestoneFill) elements.ui.milestoneFill.style.setProperty("--fill-scale", "0");
         [elements.ui.pillElite, elements.ui.pillSolid, elements.ui.pillLight].forEach((el) => {
             if (el) el.style.width = "0%";
         });
@@ -907,9 +924,8 @@ function renderOverview() {
     const container = document.getElementById("overview-content");
     if (!container) return;
 
-    // 1. Clear existing content (or a specific grid div inside the section)
-    container.innerHTML = '<div class="overview-grid"></div>';
-    const grid = container.querySelector(".overview-grid");
+    const grid = document.createElement("div");
+    grid.className = "overview-grid";
     const template = document.getElementById("exercise-card-template");
 
     // 2. Determine which exercises to show
@@ -968,6 +984,7 @@ function renderOverview() {
         // Add to DOM
         grid.appendChild(clone);
     });
+    container.replaceChildren(grid);
     window.scrollTo(0, 0);
 }
 
@@ -1077,25 +1094,22 @@ function renderEditList() {
     // Instead of todayKey, we use the date from the picker
     const sets = data[dateKey]?.[exercise] || [];
 
-    elements.settings.editSetsList.innerHTML = "";
-
     if (sets.length === 0) {
         elements.settings.editSetsList.innerHTML =
             '<p class="h3" style="text-align:center;">No sets for this date.</p>';
         return;
     }
 
-    sets.forEach((reps, i) => {
-        elements.settings.editSetsList.insertAdjacentHTML(
-            "beforeend",
-            `
+    elements.settings.editSetsList.innerHTML = sets
+        .map(
+            (reps, i) => `
             <div class="edit-item">
                 <span>Set ${i + 1}: <strong>${reps}</strong> ${config.unit}</span>
                 <button class="btn-delete" data-index="${i}">Delete</button>
             </div>
         `,
-        );
-    });
+        )
+        .join("");
 }
 
 function loadCurrentUsername() {

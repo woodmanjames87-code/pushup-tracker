@@ -41,6 +41,35 @@
     --podium-rank-2: #e8e8e8;
     --podium-gold: #ffd700;
 
+    --safe-area-top: env(safe-area-inset-top, 0px);
+    --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+
+    --color-white: #ffffff;
+    --color-black: #000000;
+
+    --z-behind: -1;
+    --z-content: 1;
+    --z-elevated: 2;
+    --z-overlay-content: 3;
+    --z-sticky: 5;
+    --z-navigation: 10;
+    --z-floating: 100;
+    --z-menu: 1000;
+    --z-overlay: 1000;
+    --z-menu-shell: 1001;
+    --z-auth-control: 1002;
+    --z-modal-top: 1003;
+    --z-maximum: 9999;
+
+    --duration-quick: 0.15s;
+    --duration-press: 0.1s;
+    --duration-fast: 0.2s;
+    --duration-standard: 0.3s;
+    --duration-menu: 0.4s;
+    --duration-slow: 0.5s;
+    --duration-chart: 0.8s;
+    --duration-overlay: 1s;
+
     --header-height: 55px;
 }
 

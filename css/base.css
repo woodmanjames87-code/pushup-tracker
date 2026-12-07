@@ -17,18 +17,23 @@ body {
     color: var(--text);
     display: block;
     min-height: 100vh;
+    min-height: 100dvh;
     line-height: 1.4;
-    margin: 0;
-    padding: 0;
-    padding-top: env(safe-area-inset-top); /* For iOS notch */
-    padding-bottom: env(safe-area-inset-bottom); /* Ensures content isn't hidden behind the bottom nav on iOS */
     /* Ensure the body doesn't bounce horizontally */
     overflow-x: hidden;
-    transition:
-        background-color 0.3s,
-        ease;
+    transition: background-color var(--duration-standard) ease;
     width: 100%;
     position: relative;
+}
+
+button,
+a,
+input,
+select,
+textarea,
+[role="button"],
+.accordion-header {
+    touch-action: manipulation;
 }
 
 h1 {

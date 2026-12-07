@@ -36,7 +36,7 @@
 .exercise-dropdown-container {
     position: relative;
     flex-direction: column;
-    z-index: 1001;
+    z-index: var(--z-menu-shell);
 }
 
 .menu-trigger {
@@ -52,7 +52,7 @@
     gap: 12px;
     line-height: 1;
     padding: 8px 12px;
-    transition: opacity 0.2s;
+    transition: opacity var(--duration-fast);
 }
 
 .hamburger-icon {
@@ -71,7 +71,7 @@
     top: 25px;
     left: 10px;
     min-width: 180px;
-    z-index: 1000;
+    z-index: var(--z-menu);
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -90,11 +90,12 @@
     clip-path: inset(0 100% 100% 0);
     transform: translate(10px, 10px); /* Appear from inside the button */
     transition:
-        opacity 0.3s ease,
-        transform 0.4s ease,
-        clip-path 0.4s cubic-bezier(0.4, 0, 0.2, 1),
-        visibility 0.4s;
+        opacity var(--duration-standard) ease,
+        transform var(--duration-menu) ease,
+        clip-path var(--duration-menu) cubic-bezier(0.4, 0, 0.2, 1),
+        visibility var(--duration-menu);
 
+    overscroll-behavior: contain;
     will-change: clip-path, opacity;
 }
 
@@ -114,7 +115,7 @@
     border-radius: 8px;
     color: var(--text);
     font-size: 15px;
-    transition: background 0.2s;
+    transition: background var(--duration-fast);
     cursor: pointer;
 }
 
@@ -148,14 +149,14 @@
     object-fit: contain;
     object-position: center;
     opacity: 0.8;
-    transition: transform 0.3s ease;
+    transition: transform var(--duration-standard) ease;
 }
 
 /* =================================================
     GOOGLE LOGIN BUTTON
    ================================================= */
 .btn-login-pill {
-    z-index: 1002; /* Higher than everything else */
+    z-index: var(--z-auth-control); /* Higher than everything else */
     display: flex;
     align-items: center;
     gap: 8px;
@@ -163,13 +164,13 @@
     padding: 0 0 0 10px;
     border-radius: 20px;
     border: var(--glass-border);
-    background-color: white;
+    background-color: var(--color-white);
     box-shadow: var(--shadow-2);
     cursor: pointer;
     font-size: 14px;
     font-weight: 500;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    color: #000;
+    transition: all var(--duration-standard) cubic-bezier(0.4, 0, 0.2, 1);
+    color: var(--color-black);
 }
 
 /* logged-in state */
@@ -330,7 +331,7 @@
     background: var(--primary);
     box-shadow: var(--shadow-4);
     border: var(--glass-border);
-    color: white;
+    color: var(--color-white);
     padding: 15px;
     border-radius: 12px;
     font-size: 1.1rem;
@@ -341,12 +342,12 @@
 .floating-btn {
     position: fixed;
     bottom: 80px;
-    bottom: calc(80px + env(safe-area-inset-bottom));
+    bottom: calc(80px + var(--safe-area-bottom));
     left: 50%;
     transform: translateX(-50%);
     width: 85%;
     max-width: 360px;
-    z-index: 100;
+    z-index: var(--z-floating);
 }
 
 .btn-log-quick {
@@ -358,21 +359,21 @@
     margin: 0 auto;
     padding: 5px 14px;
     background-color: var(--primary);
-    color: #ffffff;
+    color: var(--color-white);
     border: none;
     border-radius: 8px;
     font-size: 0.75rem;
     font-weight: 600;
     cursor: pointer;
     transition:
-        background-color 0.2s ease,
-        transform 0.1s ease;
+        background-color var(--duration-fast) ease,
+        transform var(--duration-press) ease;
     margin-top: 6px; /* Pushes it to the bottom of the card if using flex-direction: column */
 }
 
 .btn-delete {
     background: var(--danger);
-    color: white;
+    color: var(--color-white);
     border: none;
     padding: 8px 14px;
     border-radius: 8px;
@@ -387,7 +388,7 @@
     border: none;
     cursor: pointer;
     font-size: 0.95rem;
-    transition: opacity 0.2s;
+    transition: opacity var(--duration-fast);
 }
 
 .btn-secondary {
@@ -404,7 +405,7 @@
     background: var(--primary);
     box-shadow: var(--shadow-2);
     border: var(--glass-border);
-    color: white;
+    color: var(--color-white);
 }
 
 #btn-add-past {
@@ -422,12 +423,12 @@
     font-weight: bold;
     width: 100%;
     cursor: pointer;
-    transition: background 0.2s;
+    transition: background var(--duration-fast);
 }
 
 .btn-danger:active {
     background: var(--danger);
-    color: white;
+    color: var(--color-white);
 }
 
 #btn-update-app {
@@ -465,7 +466,7 @@
     color: var(--text-muted);
     cursor: pointer;
     border-radius: 9px;
-    transition: all 0.2s ease;
+    transition: all var(--duration-fast) ease;
 }
 
 .seg-btn.active {
@@ -575,7 +576,7 @@
 }
 
 .limit-shake {
-    animation: shake 0.2s ease-in-out 0s 2;
+    animation: shake var(--duration-fast) ease-in-out 0s 2;
     border: 1px solid rgba(255, 59, 48, 0.3); /* Subtle red tint */
 }
 
@@ -606,7 +607,7 @@
     left: 0;
     right: 0;
     bottom: 0;
-    transition: 0.3s;
+    transition: var(--duration-standard);
     border-radius: 999px;
     border: var(--glass-border);
     box-sizing: border-box;
@@ -622,8 +623,8 @@
     width: 30px;
     left: 0px;
     bottom: 0px;
-    background-color: white;
-    transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    background-color: var(--color-white);
+    transition: transform var(--duration-fast) cubic-bezier(0.4, 0, 0.2, 1);
     border-radius: 999px;
     border: var(--glass-border);
     box-shadow: var(--shadow-1);
@@ -665,8 +666,8 @@ input:checked + .slider:before {
     margin-bottom: 0;
     opacity: 0;
     transition:
-        max-height 0.3s cubic-bezier(0.25, 0.1, 0.25, 1),
-        opacity 0.4s ease;
+        max-height var(--duration-standard) cubic-bezier(0.25, 0.1, 0.25, 1),
+        opacity var(--duration-menu) ease;
 }
 
 /* Expanded state */
@@ -675,8 +676,8 @@ input:checked + .slider:before {
     opacity: 1;
     margin-bottom: 15px;
     transition:
-        max-height 0.3s cubic-bezier(0.25, 0.1, 0.25, 1),
-        opacity 0.4s ease;
+        max-height var(--duration-standard) cubic-bezier(0.25, 0.1, 0.25, 1),
+        opacity var(--duration-menu) ease;
     background: var(--layer-2);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
@@ -705,7 +706,7 @@ input:checked + .slider:before {
 /* The arrow icon */
 .chevron {
     font-size: 0.8rem;
-    transition: transform 0.3s ease;
+    transition: transform var(--duration-standard) ease;
     opacity: 0.5;
 }
 
@@ -721,8 +722,8 @@ input:checked + .slider:before {
 /* Ensure the widget wrapper manages clickable behaviors nicely */
 .trend-section {
     transition:
-        transform 0.1s ease,
-        background-color 0.2s ease;
+        transform var(--duration-press) ease,
+        background-color var(--duration-fast) ease;
 }
 
 .trend-section:active {
@@ -770,10 +771,13 @@ input:checked + .slider:before {
 
 .bar-fill {
     height: 100%;
+    width: 100%;
     position: absolute;
     left: 0;
     border-radius: 8px;
-    transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    transform: scaleX(var(--fill-scale, 0));
+    transform-origin: left center;
+    transition: transform var(--duration-slow) cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .bar-fill.green {
@@ -782,7 +786,7 @@ input:checked + .slider:before {
 
 .bar-fill.blue {
     background: linear-gradient(to bottom, var(--primary) 0%, var(--primary-dark) 100%);
-    z-index: 2;
+    z-index: var(--z-elevated);
 }
 
 /* Segmented Trends */
@@ -830,9 +834,12 @@ input:checked + .slider:before {
 .trend-fill {
     position: absolute;
     height: 100%;
+    width: 100%;
     background: linear-gradient(to bottom, var(--fitness-green) 0%, var(--fitness-green-dark) 100%);
     border-radius: 8px;
-    transition: width 0.5s ease;
+    transform: scaleX(var(--fill-scale, 0));
+    transform-origin: left center;
+    transition: transform var(--duration-slow) ease;
 }
 
 /* =================================================
@@ -845,8 +852,8 @@ input:checked + .slider:before {
     min-height: 2px;
     height: var(--bar-h, 0%);
     transition:
-        height 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275),
-        opacity 0.5s ease;
+        height var(--duration-chart) cubic-bezier(0.175, 0.885, 0.32, 1.275),
+        opacity var(--duration-slow) ease;
 }
 
 .bar-unit.legacy {
@@ -1043,14 +1050,14 @@ input:checked + .slider:before {
     position: sticky;
     left: 0;
     background: var(--layer-0); /* Must be solid to hide values passing underneath */
-    z-index: 2;
+    z-index: var(--z-elevated);
     font-weight: 600;
     border-right: 2px inset var(--border-color);
 }
 
 /* Top-left header corner lock */
 .matrix-table th:first-child {
-    z-index: 3;
+    z-index: var(--z-overlay-content);
     background: var(--layer-0);
 }
 
@@ -1098,9 +1105,9 @@ input:checked + .slider:before {
 .mini-podium {
     position: fixed;
     bottom: 150px; /* 🚀 Lifted high enough to clear the Log Set button */
-    bottom: calc(150px + env(safe-area-inset-bottom));
+    bottom: calc(150px + var(--safe-area-bottom));
     left: 50%;
-    z-index: 10;
+    z-index: var(--z-navigation);
     width: 90%;
     max-width: 350px;
     /* 🚀 Initial State: Lowered and invisible */
@@ -1108,8 +1115,8 @@ input:checked + .slider:before {
     opacity: 0;
     /* 🕒 The Magic: Smooth transition for position and fade */
     transition:
-        transform 1s cubic-bezier(0.175, 0.885, 0.32, 1.275),
-        opacity 1s ease-out;
+        transform var(--duration-overlay) cubic-bezier(0.175, 0.885, 0.32, 1.275),
+        opacity var(--duration-overlay) ease-out;
     pointer-events: none;
 }
 /* 🟢 The "Active" State: Slide up and fade in */
@@ -1254,7 +1261,7 @@ input:checked + .slider:before {
     font-weight: 600;
     font-size: 0.9rem;
     pointer-events: none; /* Makes clicks pass through to input */
-    z-index: 1;
+    z-index: var(--z-content);
 }
 
 #edit-date-picker {
@@ -1265,7 +1272,7 @@ input:checked + .slider:before {
     height: 100%;
     opacity: 0; /* Invisible but clickable */
     cursor: pointer;
-    z-index: 2;
+    z-index: var(--z-elevated);
     -webkit-appearance: none;
     appearance: none;
 }
@@ -1316,7 +1323,7 @@ input:checked + .slider:before {
 }
 
 #email-login-modal {
-    z-index: 1003;
+    z-index: var(--z-modal-top);
 }
 
 .credential-form {
@@ -1416,14 +1423,14 @@ input:checked + .slider:before {
     letter-spacing: 0.2em;
     text-transform: uppercase;
     transition:
-        background-color 0.2s ease,
-        color 0.2s ease;
+        background-color var(--duration-fast) ease,
+        color var(--duration-fast) ease;
 }
 
 /* Active state modifier (No !important needed when placed underneath the base rule) */
 #modal-timer-toggle.running {
     background-color: var(--danger);
-    color: #ffffff;
+    color: var(--color-white);
 }
 
 .timer-mode-link {
@@ -1450,12 +1457,15 @@ input:checked + .slider:before {
     top: 0;
     left: 0;
     width: 100%;
-    height: 100%;
+    height: 100vh;
+    height: 100dvh;
     background-color: var(--layer-1);
-    z-index: 9999;
+    z-index: var(--z-maximum);
     display: flex;
     align-items: center;
     justify-content: center;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 /* Base configuration when hidden or resting (0%) */
@@ -1480,17 +1490,17 @@ input:checked + .slider:before {
     height: 184px;
     border-radius: 50%;
     background: var(--layer-2);
-    z-index: 1;
+    z-index: var(--z-content);
 }
 
 .countdown-number {
     font-size: 5rem;
     font-weight: 900;
-    color: #fff;
-    z-index: 2;
+    color: var(--color-white);
+    z-index: var(--z-elevated);
     -webkit-user-select: none;
     user-select: none;
-    animation: countdownPulse 1s ease-out infinite;
+    animation: countdownPulse var(--duration-overlay) ease-out infinite;
 }
 @keyframes countdownPulse {
     0% {
@@ -1557,7 +1567,7 @@ input:checked + .slider:before {
     border: 3px solid rgba(255, 255, 255, 0.1);
     border-top-color: var(--fitness-green);
     border-radius: 50%;
-    animation: ptr-spin 0.8s linear infinite;
+    animation: ptr-spin var(--duration-chart) linear infinite;
 }
 
 @keyframes ptr-spin {
@@ -1629,7 +1639,7 @@ input:checked + .slider:before {
     width: 90%;
     max-height: 40vh;
     height: 100%;
-    z-index: -1; /* Ensures it stays behind your text */
+    z-index: var(--z-behind); /* Ensures it stays behind your text */
     /* IMPORTANT: Use scroll (default) instead of fixed here */
     background-attachment: scroll;
     /* Optional: Hardware acceleration to keep scrolling smooth on mobile */
@@ -1645,7 +1655,7 @@ input:checked + .slider:before {
     background-size: contain;
     background-position: center;
     background-repeat: no-repeat;
-    transition: opacity 0.5s ease-in-out;
+    transition: opacity var(--duration-slow) ease-in-out;
     will-change: opacity;
     opacity: 0;
 }
@@ -1662,7 +1672,7 @@ input:checked + .slider:before {
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    z-index: 9999;
+    z-index: var(--z-maximum);
 }
 
 .toast {
@@ -1675,7 +1685,7 @@ input:checked + .slider:before {
     border-radius: 8px;
     box-shadow: var(--shadow-4);
     border: var(--glass-border);
-    animation: slideIn 0.3s ease-out;
+    animation: slideIn var(--duration-standard) ease-out;
 }
 
 @keyframes slideIn {

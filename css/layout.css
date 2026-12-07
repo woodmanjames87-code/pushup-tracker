@@ -4,16 +4,17 @@
     top: 0;
     left: 0;
     width: 100%;
-    height: 100%;
+    height: 100vh;
+    height: 100dvh;
     background-color: var(--layer-0); /* Match your app's main theme color exactly */
-    z-index: 9999; /* Force it above absolutely everything else */
+    z-index: var(--z-maximum); /* Force it above absolutely everything else */
     display: flex;
     justify-content: center;
     align-items: center;
     opacity: 1;
     transition:
-        opacity 0.3s ease,
-        visibility 0.3s ease;
+        opacity var(--duration-standard) ease,
+        visibility var(--duration-standard) ease;
 }
 
 #app-init-screen.fade-out {
@@ -41,7 +42,7 @@
     border: 3px solid var(--border-color);
     border-radius: 50%;
     border-top-color: var(--fitness-green); /* Or your accent color */
-    animation: spin 0.8s linear infinite;
+    animation: spin var(--duration-chart) linear infinite;
     margin: 0 auto;
 }
 
@@ -59,8 +60,8 @@
     opacity: 0;
     visibility: hidden;
     transition:
-        opacity 0.3s ease,
-        visibility 0.3s ease;
+        opacity var(--duration-standard) ease,
+        visibility var(--duration-standard) ease;
 }
 
 /* 🎯 Smoothly fade in everything at once when initialization completes */
@@ -79,16 +80,17 @@
     display: flex;
     flex-direction: column;
     min-height: 100vh;
+    min-height: 100dvh;
     box-sizing: border-box;
     transition:
-        transform 0.3s ease-in-out,
-        opacity 0.3s ease-in-out;
+        transform var(--duration-standard) ease-in-out,
+        opacity var(--duration-standard) ease-in-out;
 }
 
 .page {
     transition:
-        transform 0.3s ease-out,
-        opacity 0.3s ease-out;
+        transform var(--duration-standard) ease-out,
+        opacity var(--duration-standard) ease-out;
     width: 100%;
 }
 
@@ -155,20 +157,20 @@ header {
     top: 0;
     left: 0;
     height: var(--header-height);
-    height: calc(var(--header-height) + env(safe-area-inset-top));
+    height: calc(var(--header-height) + var(--safe-area-top));
     padding-left: 15px;
     padding-right: 15px;
-    padding-top: env(safe-area-inset-top);
+    padding-top: var(--safe-area-top);
     padding-bottom: 5px;
     background: var(--layer-1);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
     border-bottom: var(--glass-border);
-    z-index: 100;
+    z-index: var(--z-floating);
     transition:
-        transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-        opacity 0.3s ease,
-        max-height 0.3s ease;
+        transform var(--duration-standard) cubic-bezier(0.4, 0, 0.2, 1),
+        opacity var(--duration-standard) ease,
+        max-height var(--duration-standard) ease;
 
     transform: translateY(0);
     opacity: 1; 
@@ -185,10 +187,8 @@ body:has(#overview-page[style*="display: flex"]) .main-header {
     border: none !important;
 }
 #tracker-page, #settings-page, #leaderboard-page {
-    padding-top: var(--header-height) !important;
+    padding-top: calc(var(--header-height) + var(--safe-area-top)) !important;
 }
-
-
 
 #settings-page {
     display: none; /* Default to hidden */
@@ -198,6 +198,7 @@ body:has(#overview-page[style*="display: flex"]) .main-header {
 }
 #overview-page {
     display: none; /* Default to hidden */
+    padding-top: var(--safe-area-top);
 }
 
 .setting-row {
@@ -215,13 +216,13 @@ body:has(#overview-page[style*="display: flex"]) .main-header {
     bottom: 150px;
     left: 20px;
     right: 20px;
-    background: #ffffff;
+    background: var(--color-white);
     color: #333;
     padding: 10px;
     border-radius: 12px;
     box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
-    z-index: 9999;
-    animation: slideUp 0.4s ease-out;
+    z-index: var(--z-maximum);
+    animation: slideUp var(--duration-menu) ease-out;
 }
 
 #install-banner.hidden {
@@ -267,7 +268,7 @@ body:has(#overview-page[style*="display: flex"]) .main-header {
     min-height: 65px;
     padding-top: 5px;
     padding-bottom: 15px;
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: var(--safe-area-bottom);
     background-color: var(--layer-2);
     border-top: var(--glass-border);
     -webkit-backdrop-filter: var(--glass-blur);
@@ -276,7 +277,7 @@ body:has(#overview-page[style*="display: flex"]) .main-header {
     display: flex;
     justify-content: space-around;
     align-items: center;
-    z-index: 10;
+    z-index: var(--z-navigation);
 }
 
 .nav-item {
@@ -288,14 +289,14 @@ body:has(#overview-page[style*="display: flex"]) .main-header {
     align-items: center;
     font-size: 1.2rem;
     cursor: pointer;
-    transition: 0.2s;
+    transition: var(--duration-fast);
 }
 
 .nav-icon {
     width: 24px;
     height: 24px;
     fill: var(--text-muted); /* for inactive */
-    transition: 0.2s;
+    transition: var(--duration-fast);
 }
 
 .nav-item.active .nav-icon {
@@ -313,7 +314,7 @@ body:has(#overview-page[style*="display: flex"]) .main-header {
     display: grid;
     gap: 5px;
     position: sticky;
-    top: calc((var(--header-height)) + 5px + env(safe-area-inset-top));
+    top: calc(var(--header-height) + 5px + var(--safe-area-top));
     margin-bottom: 20px;
     padding: 5px 10px;
     align-self: center;
@@ -324,7 +325,7 @@ body:has(#overview-page[style*="display: flex"]) .main-header {
     backdrop-filter: var(--glass-blur);
     box-shadow: var(--shadow-2);
     border: var(--glass-border);
-    z-index: 5;
+    z-index: var(--z-sticky);
 }
 .import-export-section {
     display: flex;
@@ -503,7 +504,10 @@ body:has(#overview-page[style*="display: flex"]) .main-header {
     display: none;
     justify-content: center;
     align-items: center;
-    z-index: 1000;
+    padding-bottom: var(--safe-area-bottom);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    z-index: var(--z-overlay);
 }
 /* Specific styling overrides for the exercise logging flow */
 #log-modal {
@@ -534,7 +538,7 @@ body:has(#overview-page[style*="display: flex"]) .main-header {
     display: flex;
     justify-content: center;
     align-items: center;
-    z-index: 1000;
-    transition: transform 0.15s ease-out;
+    z-index: var(--z-overlay);
+    transition: transform var(--duration-quick) ease-out;
     pointer-events: none; /* Don't block clicks to the header */
 }
