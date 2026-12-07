@@ -141,9 +141,10 @@ function setupOverviewListeners() {
                 return;
             }
 
-            // 2. Card Body Click Logic (Navigate to Tracker)
-            const card = e.target.closest(".overview-card");
-            if (card) {
+            // 2. Card navigation control
+            const openCardButton = e.target.closest(".overview-card-open");
+            if (openCardButton) {
+                const card = openCardButton.closest(".overview-card");
                 const clickedExId = card.dataset.exercise;
 
                 if (clickedExId) {
@@ -257,9 +258,10 @@ function setupGlobalMenuListeners() {
 
 function setup30DayTrendToggle() {
     if (elements.ui.trendCard30) {
-        elements.ui.trendCard30.addEventListener("click", function () {
+        const toggleTrend = function () {
             // 1. Toggle the master state class on the card container itself
             const isShowingChart = this.classList.toggle("showing-chart");
+            this.setAttribute("aria-pressed", String(isShowingChart));
 
             // 2. Find the live views directly inside the clicked card right now
             const summaryView = this.querySelector(".trend-summary-view");
@@ -276,6 +278,15 @@ function setup30DayTrendToggle() {
             } else {
                 if (summaryView) summaryView.style.display = "block";
                 if (chartView) chartView.style.display = "none";
+            }
+        };
+
+        elements.ui.trendCard30.addEventListener("click", toggleTrend);
+        elements.ui.trendCard30.addEventListener("keydown", (event) => {
+            if (event.repeat) return;
+            if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                elements.ui.trendCard30.click();
             }
         });
     }
@@ -395,6 +406,7 @@ function setupSettingsAccordionListeners() {
         allItems.forEach((item) => {
             if (item !== currentItem) {
                 item.classList.remove("active");
+                item.querySelector(".accordion-header")?.setAttribute("aria-expanded", "false");
                 if (item._card) {
                     // 🎯 FIXED: Non-clicked cards should slide shut into "collapsed"
                     item._card.classList.replace("expanded", "collapsed");
@@ -405,9 +417,11 @@ function setupSettingsAccordionListeners() {
         // Toggle the clicked one
         if (!isAlreadyOpen) {
             currentItem.classList.add("active");
+            header.setAttribute("aria-expanded", "true");
             if (currentItem._card) currentItem._card.classList.replace("collapsed", "expanded");
         } else {
             currentItem.classList.remove("active");
+            header.setAttribute("aria-expanded", "false");
             if (currentItem._card) currentItem._card.classList.replace("expanded", "collapsed");
         }
     });

@@ -8,11 +8,14 @@ import { state, computeStats, getQuickWeekly, EXERCISE_LIB, debounceSave, loadDa
 /*************************************************
  * NAVIGATION
  *************************************************/
+let pageTransitionId = 0;
+
 function showPage(pageId) {
     const indexMap = { overview: 0, tracker: 1, leaderboard: 2, settings: 3 };
     const newIndex = indexMap[pageId];
     if (newIndex === state.currentPageIndex && document.readyState === "complete") return; // Don't animate if already here
 
+    const transitionId = ++pageTransitionId;
     const direction = newIndex > state.currentPageIndex ? "right" : "left";
     const pageIds = ["overview", "tracker", "leaderboard", "settings"];
 
@@ -29,11 +32,13 @@ function showPage(pageId) {
             el.classList.remove("slide-active", "slide-from-left", "slide-from-right", "exit-left", "exit-right");
 
             // Start position
-            el.classList.add(direction === "right" ? "slide-from-right" : "slide-from-left");
-
-            void el.offsetWidth; // Force reflow
-
-            el.classList.add("slide-active");
+            const startClass = direction === "right" ? "slide-from-right" : "slide-from-left";
+            el.classList.add(startClass);
+            requestAnimationFrame(() => {
+                if (transitionId === pageTransitionId && el.classList.contains(startClass)) {
+                    el.classList.add("slide-active");
+                }
+            });
         } else if (el.classList.contains("slide-active")) {
             // --- OUTGOING PAGE ---
             el.classList.remove("slide-active");
@@ -41,6 +46,7 @@ function showPage(pageId) {
 
             // Wait for animation to finish before hiding
             setTimeout(() => {
+                if (state.currentPageIndex === indexMap[id]) return;
                 el.style.display = "none";
                 el.classList.remove("exit-left", "exit-right");
             }, 300); // Matches CSS transition time
@@ -541,12 +547,12 @@ function buildExerciseMenu() {
         .map((id) => {
             const ex = EXERCISE_LIB[id];
             return `
-            <div class="exercise-menu-item" data-id="${id}">
+            <button type="button" class="exercise-menu-item" data-id="${id}">
                 <span class="menu-thumb-container">
-                    <img src="img/bg/bg-${id}.webp" class="menu-thumb" alt="${ex.name}">
+                    <img src="img/bg/bg-${id}.webp" class="menu-thumb" alt="">
                 </span>
                 <span class="menu-label">${ex.name}</span>
-            </div>`;
+            </button>`;
         })
         .join("");
 
@@ -686,8 +692,10 @@ function updateTrackerDisplay() {
     if (elGoal) elGoal.innerText = `Goal: ${formatExerciseVolume(s.dailyGoal, s.isSeconds)}`;
 
     const pct = s.todayTotal / s.dailyGoal;
-    if (elements.ui.greenBar) elements.ui.greenBar.style.width = Math.min(pct, 1) * 100 + "%";
-    if (elements.ui.blueBar) elements.ui.blueBar.style.width = pct > 1 ? Math.min(pct - 1, 1) * 100 + "%" : "0%";
+    if (elements.ui.greenBar) elements.ui.greenBar.style.setProperty("--fill-scale", Math.min(pct, 1));
+    if (elements.ui.blueBar) {
+        elements.ui.blueBar.style.setProperty("--fill-scale", pct > 1 ? Math.min(pct - 1, 1) : 0);
+    }
 
     if (elements.ui.restStreakTag) {
         elements.ui.restStreakTag.style.display = s.restStreak > 1 ? "inline-flex" : "none";
@@ -705,8 +713,12 @@ function updateTrackerDisplay() {
         elAvg30.innerText = `Avg: ${formatExerciseVolume(Math.round(s.avg30), s.isSeconds)}/day`;
     }
 
-    if (elements.ui.trendFill)
-        elements.ui.trendFill.style.width = Math.min((s.total30 / s.thirtyImprov) * 100, 100) + "%";
+    if (elements.ui.trendFill) {
+        elements.ui.trendFill.style.setProperty(
+            "--fill-scale",
+            Math.min((s.total30 / s.thirtyImprov) * 100, 100) / 100,
+        );
+    }
     if (elements.ui.trendLabel) {
         elements.ui.trendLabel.innerText = s.trend.label;
         elements.ui.trendLabel.style.color = s.trend.color;
@@ -727,7 +739,7 @@ function updateTrackerDisplay() {
 
         s.weeklyData.forEach((v, i) => {
             if (bars[i]) {
-                bars[i].style.setProperty("--bar-h", `${(v / maxVal) * 100}%`);
+                bars[i].style.setProperty("--bar-scale", Math.max(v / maxVal, 0.025));
                 bars[i].style.opacity = v > 0 ? "1" : "0.2";
             }
             if (labels[i]) {
@@ -761,7 +773,7 @@ function updateTrackerDisplay() {
             const nameLabel = container.querySelector(".month-name-label");
 
             if (bar) {
-                bar.style.setProperty("--bar-h", `${(val / maxMonth) * 100}%`);
+                bar.style.setProperty("--bar-scale", Math.max(val / maxMonth, 0.025));
                 bar.style.opacity = val > 0 ? "1" : "0.2";
             }
             if (valLabel) valLabel.innerText = val > 0 ? formatExerciseVolume(val, s.isSeconds) : "";
@@ -791,7 +803,10 @@ function updateTrackerDisplay() {
             elMilestone.innerText = `NEXT MILESTONE: ${formatExerciseVolume(s.nextMilestone, s.isSeconds)}`;
 
         if (elements.ui.milestoneFill) {
-            elements.ui.milestoneFill.style.width = Math.min((s.allTimeTotal / s.nextMilestone) * 100, 100) + "%";
+            elements.ui.milestoneFill.style.setProperty(
+                "--fill-scale",
+                Math.min(s.allTimeTotal / s.nextMilestone, 1),
+            );
         }
 
         const total = s.allTimeTotal || 1;
@@ -811,7 +826,7 @@ function updateTrackerDisplay() {
         if (elMilestone)
             elMilestone.innerText = `NEXT MILESTONE: ${formatExerciseVolume(defaultMilestone, s.isSeconds)}`;
 
-        if (elements.ui.milestoneFill) elements.ui.milestoneFill.style.width = "0%";
+        if (elements.ui.milestoneFill) elements.ui.milestoneFill.style.setProperty("--fill-scale", "0");
         [elements.ui.pillElite, elements.ui.pillSolid, elements.ui.pillLight].forEach((el) => {
             if (el) el.style.width = "0%";
         });
@@ -907,10 +922,8 @@ function renderOverview() {
     const container = document.getElementById("overview-content");
     if (!container) return;
 
-    // 1. Clear existing content (or a specific grid div inside the section)
-    container.innerHTML = '<div class="overview-grid"></div>';
-    const grid = container.querySelector(".overview-grid");
     const template = document.getElementById("exercise-card-template");
+    const fragment = document.createDocumentFragment();
 
     // 2. Determine which exercises to show
     const enabledList = state.enabledExercises;
@@ -927,6 +940,7 @@ function renderOverview() {
         const clone = template.content.cloneNode(true);
         const card = clone.querySelector(".widget-card");
         card.dataset.exercise = id; // Store ID for future click events
+        clone.querySelector(".overview-card-open").setAttribute("aria-label", `View ${ex.name} tracker`);
 
         // Populate Title and Icon
         clone.querySelector(".exercise-title").innerText = ex.name;
@@ -953,8 +967,7 @@ function renderOverview() {
         s.weeklyData.forEach((v, i) => {
             // Update Bar Height & Opacity
             if (bars[i]) {
-                const hPercentage = (v / maxVal) * 100;
-                bars[i].style.setProperty("--bar-h", `${hPercentage}%`);
+                bars[i].style.setProperty("--bar-scale", Math.max(v / maxVal, 0.025));
                 bars[i].style.opacity = v > 0 ? "1" : "0.2";
             }
             // Update Day Label (matching your tracker logic)
@@ -965,9 +978,9 @@ function renderOverview() {
             }
         });
 
-        // Add to DOM
-        grid.appendChild(clone);
+        fragment.appendChild(clone);
     });
+    container.replaceChildren(fragment);
     window.scrollTo(0, 0);
 }
 
@@ -1077,25 +1090,37 @@ function renderEditList() {
     // Instead of todayKey, we use the date from the picker
     const sets = data[dateKey]?.[exercise] || [];
 
-    elements.settings.editSetsList.innerHTML = "";
+    const fragment = document.createDocumentFragment();
 
     if (sets.length === 0) {
-        elements.settings.editSetsList.innerHTML =
-            '<p class="h3" style="text-align:center;">No sets for this date.</p>';
-        return;
+        const emptyMessage = document.createElement("p");
+        emptyMessage.className = "h3 edit-empty-state";
+        emptyMessage.textContent = "No sets for this date.";
+        fragment.appendChild(emptyMessage);
+    } else {
+        sets.forEach((reps, i) => {
+            const row = document.createElement("div");
+            row.className = "edit-item";
+
+            const label = document.createElement("span");
+            label.append(`Set ${i + 1}: `);
+
+            const value = document.createElement("strong");
+            value.textContent = String(reps);
+            label.append(value, ` ${config.unit}`);
+
+            const deleteButton = document.createElement("button");
+            deleteButton.className = "btn-delete";
+            deleteButton.type = "button";
+            deleteButton.dataset.index = String(i);
+            deleteButton.textContent = "Delete";
+
+            row.append(label, deleteButton);
+            fragment.appendChild(row);
+        });
     }
 
-    sets.forEach((reps, i) => {
-        elements.settings.editSetsList.insertAdjacentHTML(
-            "beforeend",
-            `
-            <div class="edit-item">
-                <span>Set ${i + 1}: <strong>${reps}</strong> ${config.unit}</span>
-                <button class="btn-delete" data-index="${i}">Delete</button>
-            </div>
-        `,
-        );
-    });
+    elements.settings.editSetsList.replaceChildren(fragment);
 }
 
 function loadCurrentUsername() {

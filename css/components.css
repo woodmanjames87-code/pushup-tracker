@@ -21,13 +21,21 @@
 
 .overview-card {
     position: relative;
-    /* Uses the JS variable as the base layer, stacked beneath a dark tint overlay */
-    background-image: linear-gradient(var(--layer-1), var(--layer-1)), var(--card-bg) !important;
-    background-size:
-        100% 100%,
-        auto 60% !important;
-    background-position: top !important;
-    background-repeat: no-repeat !important;
+    background-image: linear-gradient(var(--layer-1), var(--layer-1)), var(--card-bg);
+    background-size: 100% 100%, auto 60%;
+    background-position: top;
+    background-repeat: no-repeat;
+}
+
+.overview-card-open {
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-local);
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: transparent;
 }
 
 /* =========================
@@ -36,7 +44,7 @@
 .exercise-dropdown-container {
     position: relative;
     flex-direction: column;
-    z-index: 1001;
+    z-index: calc(var(--z-menu) + 1);
 }
 
 .menu-trigger {
@@ -45,13 +53,13 @@
     color: var(--text);
     font-size: 2rem; /* Adjust size to match your header scale */
     font-weight: 600;
-    height: 70px; /* Match header height for a larger hit-box */
+    min-height: 44px;
     cursor: pointer;
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-3);
     line-height: 1;
-    padding: 8px 12px;
+    padding: var(--space-2) var(--space-3);
     transition: opacity 0.2s;
 }
 
@@ -71,12 +79,12 @@
     top: 25px;
     left: 10px;
     min-width: 180px;
-    z-index: 1000;
+    z-index: var(--z-menu);
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    border-radius: 12px;
-    padding: 8px;
+    gap: var(--space-1);
+    border-radius: var(--radius-md);
+    padding: var(--space-2);
     background: var(--layer-4);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
@@ -85,35 +93,36 @@
 
     pointer-events: none; /* Prevents clicks when hidden */
     transform-origin: top left;
-    opacity: 0.5;
+    opacity: 0;
     visibility: hidden;
-    clip-path: inset(0 100% 100% 0);
     transform: translate(10px, 10px); /* Appear from inside the button */
     transition:
-        opacity 0.3s ease,
-        transform 0.4s ease,
-        clip-path 0.4s cubic-bezier(0.4, 0, 0.2, 1),
-        visibility 0.4s;
-
-    will-change: clip-path, opacity;
+        opacity var(--motion-normal) ease,
+        transform var(--motion-normal) var(--ease-standard),
+        visibility var(--motion-normal);
 }
 
 .exercise-menu-list.show {
     pointer-events: auto; /* Enables clicks when shown */
     opacity: 1;
     visibility: visible;
-    clip-path: inset(0 0 0% 0); /* Reveals the full menu */
     transform: translate(0, 0); /* Aligns it perfectly with the trigger */
 }
 
 .exercise-menu-item {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 10px 16px;
-    border-radius: 8px;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 16px;
+    border-radius: var(--radius-sm);
+    border: 0;
+    background: transparent;
     color: var(--text);
+    font: inherit;
     font-size: 15px;
+    text-align: left;
     transition: background 0.2s;
     cursor: pointer;
 }
@@ -155,27 +164,30 @@
     GOOGLE LOGIN BUTTON
    ================================================= */
 .btn-login-pill {
-    z-index: 1002; /* Higher than everything else */
+    z-index: var(--z-auth);
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 40px;
+    min-height: 44px;
     padding: 0 0 0 10px;
-    border-radius: 20px;
+    border-radius: var(--radius-pill);
     border: var(--glass-border);
     background-color: white;
     box-shadow: var(--shadow-2);
     cursor: pointer;
     font-size: 14px;
     font-weight: 500;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    transition:
+        opacity var(--motion-normal) ease,
+        transform var(--motion-normal) var(--ease-standard);
     color: #000;
 }
 
 /* logged-in state */
 .btn-login-pill.logged-in {
     padding: 0;
-    width: 40px;
+    width: 44px;
+    min-height: 44px;
     border-radius: 50%;
     background-size: cover;
 }
@@ -210,6 +222,7 @@
 }
 
 #btn-install-close {
+    min-width: 44px;
     font-size: large;
     margin-bottom: auto;
 }
@@ -340,23 +353,25 @@
 
 .floating-btn {
     position: fixed;
-    bottom: 80px;
-    bottom: calc(80px + env(safe-area-inset-bottom));
+    bottom: calc(80px + var(--safe-area-bottom));
     left: 50%;
     transform: translateX(-50%);
     width: 85%;
     max-width: 360px;
-    z-index: 100;
+    z-index: var(--z-floating);
 }
 
 .btn-log-quick {
+    position: relative;
+    z-index: var(--z-raised);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
     width: 100%;
     margin: 0 auto;
-    padding: 5px 14px;
+    min-height: 44px;
+    padding: 8px 14px;
     background-color: var(--primary);
     color: #ffffff;
     border: none;
@@ -374,6 +389,7 @@
     background: var(--danger);
     color: white;
     border: none;
+    min-height: 44px;
     padding: 8px 14px;
     border-radius: 8px;
     font-weight: bold;
@@ -444,28 +460,29 @@
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
     box-shadow: inset var(--shadow-1);
-    border-radius: 12px;
+    border-radius: var(--radius-md);
     padding: 3px;
     gap: 2px;
 }
 #lb-mode-selector {
-    height: 30px;
-    .seg-btn {
-        padding: 0;
-    }
+    min-height: 44px;
 }
 
 .seg-btn {
     flex: 1;
     border: none;
     background: transparent;
+    min-height: 44px;
     padding: 8px 10px;
     font-size: 0.85rem;
     font-weight: 700;
     color: var(--text-muted);
     cursor: pointer;
     border-radius: 9px;
-    transition: all 0.2s ease;
+    transition:
+        background-color var(--motion-fast) ease,
+        color var(--motion-fast) ease,
+        box-shadow var(--motion-fast) ease;
 }
 
 .seg-btn.active {
@@ -520,8 +537,8 @@
 }
 
 .stepper-btn {
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
     border-radius: 8px;
     border: var(--glass-border);
     background: var(--layer-4);
@@ -586,8 +603,8 @@
 .switch {
     position: relative;
     display: inline-block;
-    width: 48px;
-    height: 24px;
+    width: 56px;
+    height: 44px;
     box-sizing: border-box;
 }
 
@@ -602,11 +619,11 @@
 .slider {
     position: absolute;
     cursor: pointer;
-    top: 0;
+    top: 6px;
     left: 0;
     right: 0;
-    bottom: 0;
-    transition: 0.3s;
+    bottom: 6px;
+    transition: background-color var(--motion-normal) ease;
     border-radius: 999px;
     border: var(--glass-border);
     box-sizing: border-box;
@@ -618,12 +635,12 @@
 .slider:before {
     position: absolute;
     content: "";
-    height: 22px;
-    width: 30px;
+    height: 30px;
+    width: 32px;
     left: 0px;
     bottom: 0px;
     background-color: white;
-    transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: transform var(--motion-fast) var(--ease-standard);
     border-radius: 999px;
     border: var(--glass-border);
     box-shadow: var(--shadow-1);
@@ -636,7 +653,7 @@ input:checked + .slider {
 
 /* Movement of the knob */
 input:checked + .slider:before {
-    transform: translateX(16px);
+    transform: translateX(24px);
 }
 
 /* =================================================
@@ -650,8 +667,8 @@ input:checked + .slider:before {
     box-shadow: var(--shadow-1);
     box-sizing: border-box;
     width: 100%;
-    padding: 12px;
-    border-radius: 16px;
+    padding: var(--space-3);
+    border-radius: var(--radius-lg);
     display: flex;
     flex-direction: column;
 }
@@ -664,19 +681,25 @@ input:checked + .slider:before {
     padding-bottom: 0;
     margin-bottom: 0;
     opacity: 0;
+    transform: translateY(-4px);
+    pointer-events: none;
     transition:
-        max-height 0.3s cubic-bezier(0.25, 0.1, 0.25, 1),
-        opacity 0.4s ease;
+        max-height 0s var(--motion-normal),
+        opacity var(--motion-normal) ease,
+        transform var(--motion-normal) ease;
 }
 
 /* Expanded state */
 .widget-card.expanded {
     max-height: 1000px; /* Large enough to hold content */
     opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
     margin-bottom: 15px;
     transition:
-        max-height 0.3s cubic-bezier(0.25, 0.1, 0.25, 1),
-        opacity 0.4s ease;
+        max-height 0s,
+        opacity var(--motion-normal) ease,
+        transform var(--motion-normal) ease;
     background: var(--layer-2);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
@@ -689,17 +712,30 @@ input:checked + .slider:before {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 15px 0;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
     cursor: pointer;
+    touch-action: manipulation;
     -webkit-user-select: none;
     user-select: none;
 }
 
-.accordion-header h3 {
-    margin: 0;
+.accordion-title {
     font-size: 0.8rem;
+    font-weight: 700;
     letter-spacing: 1px;
-    color: var(--text);
+    text-transform: uppercase;
+}
+
+.edit-empty-state {
+    text-align: center;
+    opacity: 0.5;
 }
 
 /* The arrow icon */
@@ -762,18 +798,21 @@ input:checked + .slider:before {
     border-radius: 8px;
     position: relative;
     overflow: hidden;
-    margin: 4px 0;
+    margin: var(--space-1) 0;
 }
 .mini-bar {
-    height: 9px !important;
+    height: 9px;
 }
 
 .bar-fill {
     height: 100%;
+    width: 100%;
     position: absolute;
     left: 0;
     border-radius: 8px;
-    transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    transform: scaleX(var(--fill-scale, 0));
+    transform-origin: left center;
+    transition: transform var(--motion-slow) var(--ease-standard);
 }
 
 .bar-fill.green {
@@ -782,7 +821,7 @@ input:checked + .slider:before {
 
 .bar-fill.blue {
     background: linear-gradient(to bottom, var(--primary) 0%, var(--primary-dark) 100%);
-    z-index: 2;
+    z-index: var(--z-raised);
 }
 
 /* Segmented Trends */
@@ -793,7 +832,7 @@ input:checked + .slider:before {
     overflow: hidden;
     position: relative;
     background: var(--layer-0);
-    margin: 8px 0;
+    margin: var(--space-2) 0;
 }
 
 .segment {
@@ -832,7 +871,10 @@ input:checked + .slider:before {
     height: 100%;
     background: linear-gradient(to bottom, var(--fitness-green) 0%, var(--fitness-green-dark) 100%);
     border-radius: 8px;
-    transition: width 0.5s ease;
+    width: 100%;
+    transform: scaleX(var(--fill-scale, 0));
+    transform-origin: left center;
+    transition: transform var(--motion-slow) ease;
 }
 
 /* =================================================
@@ -842,10 +884,11 @@ input:checked + .slider:before {
     width: 20px;
     background: linear-gradient(to bottom, var(--fitness-green), var(--fitness-green-dark));
     border-radius: 4px 4px 1px 1px;
-    min-height: 2px;
-    height: var(--bar-h, 0%);
+    height: 100%;
+    transform: scaleY(var(--bar-scale, 0));
+    transform-origin: center bottom;
     transition:
-        height 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+        transform 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275),
         opacity 0.5s ease;
 }
 
@@ -885,23 +928,21 @@ input:checked + .slider:before {
     overflow: visible; /* Prevents numbers from being clipped */
 }
 
-/* Container for each individual bar + label */
-.monthly-bar-container {
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-    align-items: center;
-    width: 100%; /* Or a fixed width like 30px depending on layout */
-}
-
 .monthly-bar-wrapper {
     height: 100%;
     width: 100%;
     flex-grow: 1;
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-    align-items: center;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    justify-items: center;
+}
+
+.monthly-bar-wrapper .chart-value-label {
+    align-self: end;
+}
+
+.monthly-bar-wrapper .bar-unit {
+    align-self: stretch;
 }
 
 /* The tiny value text above the Monthly bar */
@@ -963,22 +1004,6 @@ input:checked + .slider:before {
 /* =================================================
    LEADERBOARD
    ================================================= */
-#lb-list {
-    /* Create a massive buffer at the bottom of the SCROLLABLE area */
-    padding-bottom: 250px !important;
-    padding-top: 15px;
-}
-.lb-row {
-    padding: 8px 15px;
-    background: var(--layer-1);
-    border: var(--glass-border);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-    box-shadow: var(--shadow-1);
-    margin-bottom: 8px;
-    border-radius: 12px;
-}
-
 .lb-row.is-me {
     border: 2px solid var(--primary-light);
 }
@@ -1002,6 +1027,7 @@ input:checked + .slider:before {
     border-radius: 8px;
     border: var(--glass-border);
     overflow-x: auto; /* Enables native mobile horizontal swipe */
+    overscroll-behavior-x: contain;
 }
 
 /* Base Matrix Layout Structure */
@@ -1043,32 +1069,32 @@ input:checked + .slider:before {
     position: sticky;
     left: 0;
     background: var(--layer-0); /* Must be solid to hide values passing underneath */
-    z-index: 2;
+    z-index: var(--z-raised);
     font-weight: 600;
     border-right: 2px inset var(--border-color);
 }
 
 /* Top-left header corner lock */
 .matrix-table th:first-child {
-    z-index: 3;
+    z-index: calc(var(--z-raised) + 1);
     background: var(--layer-0);
 }
 
 /* 1. Clear out the inside borders by targeting only specific cell walls */
 .matrix-table tr.is-me td {
-    border-top: 2px solid var(--primary-light) !important;
-    border-bottom: 2px solid var(--primary-light) !important;
-    color: var(--primary-light) !important;
+    border-top: 2px solid var(--primary-light);
+    border-bottom: 2px solid var(--primary-light);
+    color: var(--primary-light);
     border-radius: 8px;
 }
 /* 2. Cap the far-left edge of the username cell */
 .matrix-table tr.is-me td:first-child {
-    border-left: 2px solid var(--primary-light) !important;
+    border-left: 2px solid var(--primary-light);
     border-radius: 8px;
 }
 /* 3. Cap the far-right edge of the total cell */
 .matrix-table tr.is-me td:last-child {
-    border-right: 2px solid var(--primary-light) !important;
+    border-right: 2px solid var(--primary-light);
     border-radius: 8px;
 }
 
@@ -1097,10 +1123,9 @@ input:checked + .slider:before {
 /* The Container: Lift it up! */
 .mini-podium {
     position: fixed;
-    bottom: 150px; /* 🚀 Lifted high enough to clear the Log Set button */
-    bottom: calc(150px + env(safe-area-inset-bottom));
+    bottom: calc(150px + var(--safe-area-bottom));
     left: 50%;
-    z-index: 10;
+    z-index: var(--z-podium);
     width: 90%;
     max-width: 350px;
     /* 🚀 Initial State: Lowered and invisible */
@@ -1114,7 +1139,7 @@ input:checked + .slider:before {
 }
 /* 🟢 The "Active" State: Slide up and fade in */
 .mini-podium.active {
-    transform: translate(-50%, 0) !important;
+    transform: translate(-50%, 0);
     opacity: 1;
     pointer-events: auto;
 }
@@ -1243,6 +1268,13 @@ input:checked + .slider:before {
    SETTINGS & EDITING
    ================================================= */
 .date-picker-trigger {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 140px;
+    min-height: 44px;
+    padding: 8px 16px;
+    cursor: pointer;
     background: var(--secondary-bg);
     border: var(--glass-border);
     box-shadow: var(--shadow-1);
@@ -1254,7 +1286,7 @@ input:checked + .slider:before {
     font-weight: 600;
     font-size: 0.9rem;
     pointer-events: none; /* Makes clicks pass through to input */
-    z-index: 1;
+    z-index: var(--z-local);
 }
 
 #edit-date-picker {
@@ -1265,7 +1297,7 @@ input:checked + .slider:before {
     height: 100%;
     opacity: 0; /* Invisible but clickable */
     cursor: pointer;
-    z-index: 2;
+    z-index: var(--z-raised);
     -webkit-appearance: none;
     appearance: none;
 }
@@ -1307,6 +1339,9 @@ input:checked + .slider:before {
     backdrop-filter: var(--glass-blur);
     width: 90%;
     max-width: 320px;
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     text-align: center;
 }
 
@@ -1316,7 +1351,7 @@ input:checked + .slider:before {
 }
 
 #email-login-modal {
-    z-index: 1003;
+    z-index: calc(var(--z-modal) + 3);
 }
 
 .credential-form {
@@ -1345,6 +1380,7 @@ input:checked + .slider:before {
     color: var(--text);
     box-shadow: inset var(--shadow-2);
     font: inherit;
+    font-size: 16px;
 }
 
 .credential-field input:focus {
@@ -1370,7 +1406,7 @@ input:checked + .slider:before {
     box-shadow: inset var(--shadow-2);
     font-size: 3rem;
     padding: 10px;
-    border-radius: 16px;
+    border-radius: var(--radius-lg);
     margin: 20px 0;
     text-align: center;
 }
@@ -1420,7 +1456,7 @@ input:checked + .slider:before {
         color 0.2s ease;
 }
 
-/* Active state modifier (No !important needed when placed underneath the base rule) */
+/* Timer running state */
 #modal-timer-toggle.running {
     background-color: var(--danger);
     color: #ffffff;
@@ -1435,24 +1471,23 @@ input:checked + .slider:before {
 #modal-ok:disabled,
 #modal-cancel:disabled,
 #modal-timer-mode-switch:disabled {
-    opacity: 0.3 !important;
+    opacity: 0.3;
     cursor: not-allowed;
     pointer-events: none;
 }
 
 /* --- COUNTDOWN TIMER MODAL --- */
 .countdown-overlay[hidden] {
-    display: none !important;
+    display: none;
 }
 /* Transparent overlay backdrop */
 .countdown-overlay {
     position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
+    inset: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
     background-color: var(--layer-1);
-    z-index: 9999;
+    z-index: var(--z-notification);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1468,7 +1503,6 @@ input:checked + .slider:before {
     align-items: center;
     justify-content: center;
 
-    /* Use the variable value directly */
     background: conic-gradient(var(--fitness-green) var(--progress, 0%), rgba(255, 255, 255, 0.1) 0%);
 }
 
@@ -1480,14 +1514,14 @@ input:checked + .slider:before {
     height: 184px;
     border-radius: 50%;
     background: var(--layer-2);
-    z-index: 1;
+    z-index: var(--z-local);
 }
 
 .countdown-number {
     font-size: 5rem;
     font-weight: 900;
     color: #fff;
-    z-index: 2;
+    z-index: var(--z-raised);
     -webkit-user-select: none;
     user-select: none;
     animation: countdownPulse 1s ease-out infinite;
@@ -1517,11 +1551,11 @@ input:checked + .slider:before {
 .tour-features-list {
     list-style: none;
     padding: 0;
-    margin: 24px 0;
+    margin: var(--space-6) 0;
     text-align: left;
     display: flex;
     flex-direction: column;
-    gap: 16px; /* Spaces out each feature block cleanly */
+    gap: var(--space-4); /* Spaces out each feature block cleanly */
 }
 
 /* Style the individual feature lines */
@@ -1529,7 +1563,7 @@ input:checked + .slider:before {
     font-size: 0.95rem;
     line-height: 1.5;
     color: var(--text-muted); /* Fallback to a readable gray if your variable isn't defined */
-    gap: 12px; /* Spaces the emoji neatly away from the text block */
+    gap: var(--space-3); /* Spaces the emoji neatly away from the text block */
     align-items: start;
 }
 
@@ -1628,12 +1662,11 @@ input:checked + .slider:before {
     transform: translate(-50%, -50%);
     width: 90%;
     max-height: 40vh;
+    max-height: 40dvh;
     height: 100%;
-    z-index: -1; /* Ensures it stays behind your text */
+    z-index: var(--z-background);
     /* IMPORTANT: Use scroll (default) instead of fixed here */
     background-attachment: scroll;
-    /* Optional: Hardware acceleration to keep scrolling smooth on mobile */
-    will-change: transform;
 }
 
 .bg-layer {
@@ -1646,7 +1679,6 @@ input:checked + .slider:before {
     background-position: center;
     background-repeat: no-repeat;
     transition: opacity 0.5s ease-in-out;
-    will-change: opacity;
     opacity: 0;
 }
 
@@ -1662,7 +1694,7 @@ input:checked + .slider:before {
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    z-index: 9999;
+    z-index: var(--z-notification);
 }
 
 .toast {

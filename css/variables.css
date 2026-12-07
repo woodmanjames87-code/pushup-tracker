@@ -42,6 +42,40 @@
     --podium-gold: #ffd700;
 
     --header-height: 55px;
+    --safe-area-top: env(safe-area-inset-top, 0px);
+    --safe-area-right: env(safe-area-inset-right, 0px);
+    --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-area-left: env(safe-area-inset-left, 0px);
+
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-pill: 999px;
+
+    --z-nav: 10;
+    --z-floating: 100;
+    --z-header: 100;
+    --z-menu: 1000;
+    --z-modal: 1000;
+    --z-auth: 1002;
+    --z-notification: 9999;
+    --z-background: -1;
+    --z-local: 1;
+    --z-raised: 2;
+    --z-sticky: 5;
+    --z-podium: 10;
+
+    --motion-fast: 150ms;
+    --motion-normal: 300ms;
+    --motion-slow: 500ms;
+    --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* LIGHT MODE OVERRIDE */
