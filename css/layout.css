@@ -1,12 +1,12 @@
 /* --- APP INITIALIZATION SCREEN --- */
 #app-init-screen {
     position: fixed;
-    inset: 0;
+    top: 0;
+    left: 0;
     width: 100%;
-    height: 100vh;
-    height: 100dvh;
+    height: 100%;
     background-color: var(--layer-0); /* Match your app's main theme color exactly */
-    z-index: var(--z-notification);
+    z-index: 9999; /* Force it above absolutely everything else */
     display: flex;
     justify-content: center;
     align-items: center;
@@ -73,13 +73,12 @@
     width: 100%;
     max-width: 400px;
     margin: 0 auto;
-    padding-left: var(--space-5);
-    padding-right: var(--space-5);
-    padding-bottom: calc(145px + var(--safe-area-bottom));
+    padding-left: 20px;
+    padding-right: 20px;
+    padding-bottom: 145px;
     display: flex;
     flex-direction: column;
     min-height: 100vh;
-    min-height: 100dvh;
     box-sizing: border-box;
     transition:
         transform 0.3s ease-in-out,
@@ -130,14 +129,14 @@ main {
     width: 100%;
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
-    margin-top: var(--space-5);
+    gap: 12px;
+    margin-top: 20px;
 }
 .overview-grid {
     width: 100%;
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: 12px;
 }
 
 header {
@@ -155,35 +154,38 @@ header {
     position: fixed;
     top: 0;
     left: 0;
-    height: calc(var(--header-height) + var(--safe-area-top));
-    padding-left: calc(15px + var(--safe-area-left));
-    padding-right: calc(15px + var(--safe-area-right));
-    padding-top: var(--safe-area-top);
+    height: var(--header-height);
+    height: calc(var(--header-height) + env(safe-area-inset-top));
+    padding-left: 15px;
+    padding-right: 15px;
+    padding-top: env(safe-area-inset-top);
     padding-bottom: 5px;
     background: var(--layer-1);
     -webkit-backdrop-filter: var(--glass-blur);
     backdrop-filter: var(--glass-blur);
     border-bottom: var(--glass-border);
-    z-index: var(--z-header);
+    z-index: 100;
     transition:
-        transform var(--motion-normal) var(--ease-standard),
-        opacity var(--motion-normal) ease;
+        transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+        opacity 0.3s ease,
+        max-height 0.3s ease;
 
     transform: translateY(0);
-    opacity: 1;
+    opacity: 1; 
+    max-height: 110px; 
 }
 
 /* When the overview page is visible, slide the header up off the screen */
 body:has(#overview-page[style*="display: flex"]) .main-header {
-    transform: translateY(-100%);
-    opacity: 0;
-    pointer-events: none;
+    transform: translateY(-100%); 
+    opacity: 0; 
+    max-height: 0;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    border: none !important;
 }
-
-#tracker-page,
-#settings-page,
-#leaderboard-page {
-    padding-top: calc(var(--header-height) + var(--safe-area-top));
+#tracker-page, #settings-page, #leaderboard-page {
+    padding-top: var(--header-height) !important;
 }
 
 
@@ -210,15 +212,15 @@ body:has(#overview-page[style*="display: flex"]) .main-header {
    ========================= */
 #install-banner {
     position: fixed;
-    bottom: calc(150px + var(--safe-area-bottom));
-    left: calc(20px + var(--safe-area-left));
-    right: calc(20px + var(--safe-area-right));
+    bottom: 150px;
+    left: 20px;
+    right: 20px;
     background: #ffffff;
     color: #333;
     padding: 10px;
-    border-radius: var(--radius-md);
+    border-radius: 12px;
     box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
-    z-index: var(--z-notification);
+    z-index: 9999;
     animation: slideUp 0.4s ease-out;
 }
 
@@ -242,14 +244,14 @@ body:has(#overview-page[style*="display: flex"]) .main-header {
 .daily-numbers-row {
     display: flex;
     justify-content: center;
-    gap: var(--space-5);
+    gap: 20px;
     margin-top: 0;
 }
 
 .stat-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: var(--space-4);
+    gap: 16px;
     margin: 8px 0;
 }
 
@@ -262,9 +264,10 @@ body:has(#overview-page[style*="display: flex"]) .main-header {
     left: 0;
     right: 0;
     height: auto;
-    min-height: calc(65px + var(--safe-area-bottom));
-    padding: 5px calc(8px + var(--safe-area-right)) calc(5px + var(--safe-area-bottom))
-        calc(8px + var(--safe-area-left));
+    min-height: 65px;
+    padding-top: 5px;
+    padding-bottom: 15px;
+    padding-bottom: env(safe-area-inset-bottom);
     background-color: var(--layer-2);
     border-top: var(--glass-border);
     -webkit-backdrop-filter: var(--glass-blur);
@@ -273,7 +276,7 @@ body:has(#overview-page[style*="display: flex"]) .main-header {
     display: flex;
     justify-content: space-around;
     align-items: center;
-    z-index: var(--z-nav);
+    z-index: 10;
 }
 
 .nav-item {
@@ -283,9 +286,6 @@ body:has(#overview-page[style*="display: flex"]) .main-header {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    min-width: 44px;
-    padding: 2px 6px;
     font-size: 1.2rem;
     cursor: pointer;
     transition: 0.2s;
@@ -313,7 +313,7 @@ body:has(#overview-page[style*="display: flex"]) .main-header {
     display: grid;
     gap: 5px;
     position: sticky;
-    top: calc(var(--header-height) + 5px + var(--safe-area-top));
+    top: calc((var(--header-height)) + 5px + env(safe-area-inset-top));
     margin-bottom: 20px;
     padding: 5px 10px;
     align-self: center;
@@ -324,7 +324,7 @@ body:has(#overview-page[style*="display: flex"]) .main-header {
     backdrop-filter: var(--glass-blur);
     box-shadow: var(--shadow-2);
     border: var(--glass-border);
-    z-index: var(--z-sticky);
+    z-index: 5;
 }
 .import-export-section {
     display: flex;
@@ -454,18 +454,6 @@ body:has(#overview-page[style*="display: flex"]) .main-header {
 .lb-row {
     display: flex;
     justify-content: space-between;
-    padding: 8px 15px;
-    background: var(--layer-1);
-    border: var(--glass-border);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-    box-shadow: var(--shadow-1);
-    margin-bottom: 8px;
-    border-radius: 12px;
-}
-
-#lb-list {
-    padding: 15px 0 250px;
 }
 
 .lb-name {
@@ -484,11 +472,21 @@ body:has(#overview-page[style*="display: flex"]) .main-header {
     gap: 10px;
 }
 
+.date-picker-trigger {
+    position: relative;
+    padding: 8px 16px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    min-width: 140px;
+    height: 40px;
+}
+
 .edit-item {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: var(--space-3);
+    padding: 12px;
     margin-bottom: 8px;
 }
 
@@ -505,22 +503,17 @@ body:has(#overview-page[style*="display: flex"]) .main-header {
     display: none;
     justify-content: center;
     align-items: center;
-    z-index: var(--z-modal);
-    padding: calc(var(--safe-area-top) + var(--space-4)) calc(var(--safe-area-right) + var(--space-4))
-        calc(var(--safe-area-bottom) + var(--space-4)) calc(var(--safe-area-left) + var(--space-4));
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    z-index: 1000;
 }
 /* Specific styling overrides for the exercise logging flow */
 #log-modal {
-    align-items: flex-start;
-    padding-top: max(15vh, calc(var(--safe-area-top) + var(--space-4)));
-    padding-top: max(15dvh, calc(var(--safe-area-top) + var(--space-4)));
+    align-items: flex-start !important;
+    padding-top: 15vh;
 }
 
-#log-modal.is-timer-mode {
-    align-items: center;
-    padding-top: calc(var(--safe-area-top) + var(--space-4));
+.modal-overlay.is-timer-mode {
+    align-items: center !important;
+    padding-top: 0;
 }
 
 .modal-buttons {
@@ -541,7 +534,7 @@ body:has(#overview-page[style*="display: flex"]) .main-header {
     display: flex;
     justify-content: center;
     align-items: center;
-    z-index: var(--z-menu);
+    z-index: 1000;
     transition: transform 0.15s ease-out;
     pointer-events: none; /* Don't block clicks to the header */
 }

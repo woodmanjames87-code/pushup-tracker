@@ -9,7 +9,7 @@
         <meta name="apple-mobile-web-app-title" content="DailyGrind" />
         <meta
             name="viewport"
-            content="width=device-width, viewport-fit=cover, initial-scale=1.0" />
+            content="width=device-width, viewport-fit=cover, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 
         <title>DailyGrind</title>
 
@@ -139,13 +139,7 @@
                     </div>
 
                     <h3>30-Day Performance Trend</h3>
-                    <div
-                        id="trend-card-30"
-                        class="widget-card trend-section"
-                        role="button"
-                        tabindex="0"
-                        aria-label="Toggle 30-day trend chart"
-                        aria-pressed="false">
+                    <div id="trend-card-30" class="widget-card trend-section">
                         <span class="tap-icon"> ◉ </span>
                         <p class="label-tiny">
                             Total:
@@ -308,15 +302,11 @@
                         <hr class="divider accordion" />
 
                         <div class="accordion-item">
-                            <button
-                                class="accordion-header"
-                                type="button"
-                                aria-expanded="false"
-                                aria-controls="global-settings-panel">
-                                <span class="accordion-title" role="heading" aria-level="3">GLOBAL USER SETTINGS</span>
-                                <span class="chevron" aria-hidden="true">&#10095;</span>
-                            </button>
-                            <div class="widget-card collapsed" id="global-settings-panel">
+                            <div class="accordion-header">
+                                <h3>GLOBAL USER SETTINGS</h3>
+                                <span class="chevron">&#10095;</span>
+                            </div>
+                            <div class="widget-card collapsed">
                                 <h3>Leaderboard Display Name</h3>
                                 <div class="input-inline-group input-wide">
                                     <input type="text" id="username-input" maxlength="20" placeholder="Enter name..." />
@@ -351,17 +341,11 @@
                         <hr class="divider accordion" />
 
                         <div class="accordion-item">
-                            <button
-                                class="accordion-header exercise-header"
-                                type="button"
-                                aria-expanded="false"
-                                aria-controls="exercise-goals-panel">
-                                <span class="accordion-title" role="heading" aria-level="3">
-                                    <span class="settings-exercise-name">CURRENT EXERCISE</span> GOALS
-                                </span>
-                                <span class="chevron" aria-hidden="true">&#10095;</span>
-                            </button>
-                            <div class="widget-card collapsed" id="exercise-goals-panel">
+                            <div class="accordion-header exercise-header">
+                                <h3><span class="settings-exercise-name">CURRENT EXERCISE</span> GOALS</h3>
+                                <span class="chevron">&#10095;</span>
+                            </div>
+                            <div class="widget-card collapsed">
                                 <div class="setting-row">
                                     <label for="goal-mode-toggle">Auto Calculate Goal:</label>
                                     <label class="switch">
@@ -379,7 +363,6 @@
                                         <input
                                             type="text"
                                             inputmode="numeric"
-                                            pattern="[0-9]*"
                                             id="manual-goal-input"
                                             min="1"
                                             max="999"
@@ -406,19 +389,16 @@
                                             <button
                                                 type="button"
                                                 id="btn-ontrack-minus"
-                                                class="stepper-btn">
+                                                class="stepper-btn"
+                                                type="button">
                                                 -
                                             </button>
-                                            <input
-                                                type="number"
-                                                id="on-track-input"
-                                                inputmode="numeric"
-                                                readonly
-                                                value="4" />
+                                            <input type="number" id="on-track-input" readonly value="4" />
                                             <button
                                                 type="button"
                                                 id="btn-ontrack-plus"
-                                                class="stepper-btn">
+                                                class="stepper-btn"
+                                                type="button">
                                                 +
                                             </button>
                                         </div>
@@ -436,17 +416,11 @@
                         <hr class="divider accordion" />
 
                         <div class="accordion-item">
-                            <button
-                                class="accordion-header"
-                                type="button"
-                                aria-expanded="false"
-                                aria-controls="edit-entries-panel">
-                                <span class="accordion-title" role="heading" aria-level="3">
-                                    EDIT <span class="settings-exercise-name">CURRENT EXERCISE</span> ENTRIES
-                                </span>
-                                <span class="chevron" aria-hidden="true">&#10095;</span>
-                            </button>
-                            <div class="widget-card collapsed" id="edit-entries-panel">
+                            <div class="accordion-header">
+                                <h3>EDIT <span class="settings-exercise-name">CURRENT EXERCISE</span> ENTRIES</h3>
+                                <span class="chevron">&#10095;</span>
+                            </div>
+                            <div class="widget-card collapsed">
                                 <div class="settings-header">
                                     <h2 id="display-date-label">Today</h2>
                                     <div class="date-picker-trigger">
@@ -463,15 +437,11 @@
                         <hr class="divider accordion" />
 
                         <div class="accordion-item">
-                            <button
-                                class="accordion-header"
-                                type="button"
-                                aria-expanded="false"
-                                aria-controls="data-management-panel">
-                                <span class="accordion-title" role="heading" aria-level="3">DATA MANAGEMENT</span>
-                                <span class="chevron" aria-hidden="true">&#10095;</span>
-                            </button>
-                            <div class="widget-card collapsed" id="data-management-panel">
+                            <div class="accordion-header">
+                                <h3>DATA MANAGEMENT</h3>
+                                <span class="chevron">&#10095;</span>
+                            </div>
+                            <div class="widget-card collapsed">
                                 <div class="import-export-section">
                                     <button id="export-data-btn" class="btn-secondary" type="button">
                                         Export Backup (.json)
@@ -724,7 +694,6 @@
             <!-- Overview Template -->
             <template id="exercise-card-template">
                 <div class="widget-card overview-card" data-exercise="">
-                    <button class="overview-card-open" type="button" aria-label=""></button>
                     <div class="card-header">
                         <h3 class="exercise-title"></h3>
                         <!-- <img class="card-icon" src="" alt=""> -->
@@ -763,7 +732,7 @@
                             <span class="day-label">-</span>
                         </div>
                     </div>
-                    <button class="btn-log-quick" type="button">+ Log Set</button>
+                    <button class="btn-log-quick">+ Log Set</button>
                 </div>
             </template>
         </div>
