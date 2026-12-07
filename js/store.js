@@ -1,6 +1,17 @@
 // prettier-ignore
-import { auth, getDb, doc, deleteDoc, collection, query, getDocs, setDoc, where, syncLocalToCloud } from "./init-firebase.js";
-import { showToast, triggerHaptic } from "./ui.js";
+import {
+    auth,
+    getDb,
+    ensureDb,
+    doc,
+    deleteDoc,
+    collection,
+    query,
+    getDocs,
+    where,
+    syncLocalToCloud,
+} from "./init-firebase.js";
+import { showToast, triggerHaptic, invalidateLeaderboardCache } from "./ui.js";
 import { elements } from "./dom.js";
 
 /*************************************************
@@ -24,13 +35,256 @@ function isRecord(value) {
     return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function readStoredValue(key) {
+export function readStoredValue(key) {
     try {
         return localStorage.getItem(key);
     } catch (error) {
         console.error(`Unable to read local storage key "${key}".`, error);
         return null;
     }
+}
+
+export function writeStoredValue(key, value) {
+    try {
+        localStorage.setItem(key, value);
+    } catch (error) {
+        console.error(`Unable to write local storage key "${key}".`, error);
+        const storageError = new Error(`Unable to save "${key}". Your device storage may be full or unavailable.`);
+        storageError.name = "StorageWriteError";
+        storageError.cause = error;
+        throw storageError;
+    }
+}
+
+export function normalizeStoredData(value) {
+    if (!isRecord(value)) throw new TypeError("Workout data must be an object.");
+
+    const normalized = {};
+    for (const [key, entry] of Object.entries(value)) {
+        if (key === "settings" || key === "lastUpdated" || key === "syncRevisions") continue;
+        if (!isValidDateKey(key)) {
+            console.warn(`Ignoring invalid workout date key "${key}".`);
+            continue;
+        }
+
+        const legacySets = Array.isArray(entry) ? { pushups: entry } : entry;
+        if (!isRecord(legacySets)) {
+            console.warn(`Ignoring invalid workout entry for ${key}.`);
+            continue;
+        }
+
+        const day = {};
+        for (const [exerciseId, sets] of Object.entries(legacySets)) {
+            if (!Object.prototype.hasOwnProperty.call(EXERCISE_LIB, exerciseId)) {
+                console.warn(`Ignoring unknown exercise "${exerciseId}" on ${key}.`);
+                continue;
+            }
+
+            const values = Array.isArray(sets) ? sets : [sets];
+            const validSets = values.filter((set) => typeof set === "number" && Number.isFinite(set) && set > 0);
+            if (validSets.length !== values.length) {
+                console.warn(`Ignoring invalid set values for ${exerciseId} on ${key}.`);
+            }
+            if (validSets.length) day[exerciseId] = validSets;
+        }
+        if (Object.keys(day).length) normalized[key] = day;
+    }
+
+    normalized.settings = normalizeStoredSettings(value.settings);
+
+    if (typeof value.lastUpdated === "string" && !Number.isNaN(Date.parse(value.lastUpdated))) {
+        normalized.lastUpdated = value.lastUpdated;
+    } else if (value.lastUpdated !== undefined) {
+        console.warn("Ignoring invalid saved lastUpdated value.");
+    }
+    normalized.syncRevisions = normalizeSyncRevisions(value.syncRevisions);
+    return normalized;
+}
+
+function normalizeStoredSettings(settings) {
+    if (settings === undefined) return {};
+    if (!isRecord(settings)) {
+        console.warn("Invalid saved settings; using defaults.");
+        return {};
+    }
+
+    const normalized = {};
+    if (settings.username !== undefined) {
+        if (typeof settings.username === "string" && settings.username.length <= 256) {
+            normalized.username = settings.username;
+        } else {
+            console.warn("Ignoring invalid saved username.");
+        }
+    }
+    if (settings.thresholdMode === "recommended" || settings.thresholdMode === "custom") {
+        normalized.thresholdMode = settings.thresholdMode;
+    }
+
+    const goals = {};
+    if (settings.goals !== undefined && !isRecord(settings.goals)) {
+        console.warn("Ignoring invalid saved exercise goals.");
+    } else {
+        Object.entries(settings.goals || {}).forEach(([exerciseId, goal]) => {
+            if (!Object.prototype.hasOwnProperty.call(EXERCISE_LIB, exerciseId)) return;
+            try {
+                goals[exerciseId] = validateGoal(goal, `Goal for ${exerciseId}`);
+            } catch (error) {
+                console.warn(`Ignoring invalid saved goal for ${exerciseId}.`, error);
+            }
+        });
+    }
+
+    if (settings.manualGoal !== undefined || settings.goalMode !== undefined || settings.onTrackDays !== undefined) {
+        try {
+            goals.pushups = {
+                ...(goals.pushups || {}),
+                ...validateGoal(
+                    {
+                        manualGoal: settings.manualGoal,
+                        goalMode: settings.goalMode,
+                        onTrackDays: settings.onTrackDays,
+                    },
+                    "Legacy pushup goal",
+                ),
+            };
+        } catch (error) {
+            console.warn("Ignoring invalid legacy pushup goal.", error);
+        }
+    }
+    if (Object.keys(goals).length) normalized.goals = goals;
+    return normalized;
+}
+
+function normalizeSyncRevisions(value) {
+    if (value === undefined) return {};
+    if (!isRecord(value)) {
+        console.warn("Invalid workout revisions; ignoring revision metadata.");
+        return {};
+    }
+
+    const revisions = {};
+    Object.entries(value).forEach(([dateKey, exercises]) => {
+        if (!isValidDateKey(dateKey) || !isRecord(exercises)) return;
+        const validExercises = {};
+        Object.entries(exercises).forEach(([exerciseId, revision]) => {
+            if (
+                !Object.prototype.hasOwnProperty.call(EXERCISE_LIB, exerciseId) ||
+                !isRecord(revision) ||
+                typeof revision.updatedAt !== "string" ||
+                Number.isNaN(Date.parse(revision.updatedAt)) ||
+                typeof revision.deleted !== "boolean" ||
+                (revision.clientId !== undefined &&
+                    (typeof revision.clientId !== "string" || revision.clientId.length > 128)) ||
+                (revision.sequence !== undefined &&
+                    (!Number.isSafeInteger(revision.sequence) || revision.sequence < 0))
+            ) {
+                return;
+            }
+            validExercises[exerciseId] = {
+                updatedAt: revision.updatedAt,
+                clientId: revision.clientId || "legacy",
+                deleted: revision.deleted,
+                sequence: revision.sequence || 0,
+            };
+        });
+        if (Object.keys(validExercises).length) revisions[dateKey] = validExercises;
+    });
+    return revisions;
+}
+
+function getSyncClientId() {
+    const storedId = readStoredValue("dg_sync_client_id");
+    if (storedId && storedId.length <= 128) return storedId;
+    const clientId =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    writeStoredValue("dg_sync_client_id", clientId);
+    return clientId;
+}
+
+function trackWorkoutChanges(previous, next, updatedAt) {
+    const revisions = normalizeSyncRevisions(previous.syncRevisions);
+    Object.entries(normalizeSyncRevisions(next.syncRevisions)).forEach(([dateKey, exercises]) => {
+        if (!revisions[dateKey]) revisions[dateKey] = {};
+        Object.entries(exercises).forEach(([exerciseId, revision]) => {
+            const existing = revisions[dateKey][exerciseId];
+            if (!existing || compareSyncRevisions(revision, existing) >= 0) {
+                revisions[dateKey][exerciseId] = revision;
+            }
+        });
+    });
+    const clientId = getSyncClientId();
+    const dates = new Set([
+        ...Object.keys(previous).filter((key) => /^\d{4}-\d{2}-\d{2}$/.test(key)),
+        ...Object.keys(next).filter((key) => /^\d{4}-\d{2}-\d{2}$/.test(key)),
+    ]);
+
+    dates.forEach((dateKey) => {
+        const previousDay = previous[dateKey] || {};
+        const nextDay = next[dateKey] || {};
+        const exercises = new Set([...Object.keys(previousDay), ...Object.keys(nextDay)]);
+
+        exercises.forEach((exerciseId) => {
+            const previousSets = Array.isArray(previousDay[exerciseId]) ? previousDay[exerciseId] : null;
+            const nextSets = Array.isArray(nextDay[exerciseId]) ? nextDay[exerciseId] : null;
+            if (JSON.stringify(previousSets) === JSON.stringify(nextSets)) return;
+            if (!Object.prototype.hasOwnProperty.call(EXERCISE_LIB, exerciseId)) return;
+
+            if (!revisions[dateKey]) revisions[dateKey] = {};
+            const previousRevision = revisions[dateKey][exerciseId];
+            revisions[dateKey][exerciseId] = {
+                updatedAt,
+                clientId,
+                deleted: !nextSets || nextSets.length === 0,
+                sequence: (previousRevision?.sequence || 0) + 1,
+            };
+        });
+    });
+
+    return revisions;
+}
+
+export function createExerciseDeletionSnapshot(data, exerciseId) {
+    if (!Object.prototype.hasOwnProperty.call(EXERCISE_LIB, exerciseId)) {
+        throw new TypeError(`Unknown exercise "${exerciseId}".`);
+    }
+
+    const snapshot = { ...data };
+    Object.keys(data).forEach((dateKey) => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !isRecord(data[dateKey]) || !data[dateKey][exerciseId]) {
+            return;
+        }
+        snapshot[dateKey] = { ...data[dateKey] };
+        delete snapshot[dateKey][exerciseId];
+        if (Object.keys(snapshot[dateKey]).length === 0) delete snapshot[dateKey];
+    });
+
+    const updatedAt = getNextUpdatedAt(data);
+    snapshot.syncRevisions = trackWorkoutChanges(data, snapshot, updatedAt);
+    snapshot.lastUpdated = updatedAt;
+    return snapshot;
+}
+
+function compareSyncRevisions(left, right) {
+    const leftTime = Date.parse(left.updatedAt || "");
+    const rightTime = Date.parse(right.updatedAt || "");
+    const timeDifference = (Number.isNaN(leftTime) ? 0 : leftTime) - (Number.isNaN(rightTime) ? 0 : rightTime);
+    if (timeDifference !== 0) return timeDifference;
+    const clientOrder = String(left.clientId || "").localeCompare(String(right.clientId || ""));
+    if (clientOrder !== 0) return clientOrder;
+    return (left.sequence || 0) - (right.sequence || 0);
+}
+
+function getNextUpdatedAt(data) {
+    let newestRevision = 0;
+    Object.values(normalizeSyncRevisions(data.syncRevisions)).forEach((exercises) => {
+        Object.values(exercises).forEach((revision) => {
+            const timestamp = Date.parse(revision.updatedAt);
+            if (!Number.isNaN(timestamp)) newestRevision = Math.max(newestRevision, timestamp);
+        });
+    });
+    return new Date(Math.max(Date.now(), newestRevision + 1)).toISOString();
 }
 
 function readEnabledExercises() {
@@ -111,6 +365,23 @@ export function getYesterdayId() {
     return getDateKey(d);
 }
 
+export function getCalendarDayDifference(later, earlier) {
+    const dayOrdinal = (date) => {
+        let year = date.getFullYear();
+        const month = date.getMonth() + 1;
+        const day = date.getDate();
+        year -= month <= 2 ? 1 : 0;
+        const era = Math.floor(year / 400);
+        const yearOfEra = year - era * 400;
+        const adjustedMonth = month + (month > 2 ? -3 : 9);
+        const dayOfYear = Math.floor((153 * adjustedMonth + 2) / 5) + day - 1;
+        const dayOfEra =
+            yearOfEra * 365 + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100) + dayOfYear;
+        return era * 146097 + dayOfEra;
+    };
+    return dayOrdinal(later) - dayOrdinal(earlier);
+}
+
 export function getWeekId(date) {
     const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
     d.setDate(d.getDate() - d.getDay()); // Snap directly to Sunday locally
@@ -155,8 +426,7 @@ export function loadData() {
     if (raw) {
         try {
             const parsed = JSON.parse(raw);
-            if (!isRecord(parsed)) throw new TypeError("Workout data must be an object.");
-            data = parsed;
+            data = normalizeStoredData(parsed);
         } catch (error) {
             console.error("Invalid saved workout data; using an empty local data set.", error);
         }
@@ -180,20 +450,38 @@ export function loadData() {
     return data;
 }
 
-export async function saveData(data, exerciseId = state.currentExercise) {
-    data.lastUpdated = new Date().toISOString();
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-
-    const user = auth?.currentUser;
-    if (user) {
+export function saveData(data, exerciseId = state.currentExercise) {
+    const previousRaw = readStoredValue(STORAGE_KEY);
+    let previousData = {};
+    if (previousRaw) {
         try {
-            // 🎯 FIX: Pass an empty object for stats, and 'data' as the third argument!
-            await syncLocalToCloud(user.uid, {}, data, {}, exerciseId);
-            console.log("🚀 Sync to Cloud pushed successfully.");
-        } catch (syncError) {
-            console.error("❌ Direct upload sync failed:", syncError);
+            previousData = normalizeStoredData(JSON.parse(previousRaw));
+        } catch (error) {
+            console.error("Unable to read prior workout data before saving.", error);
         }
     }
+
+    const updatedAt = getNextUpdatedAt(data);
+    try {
+        data.syncRevisions = trackWorkoutChanges(previousData, data, updatedAt);
+        data.lastUpdated = updatedAt;
+        writeStoredValue(STORAGE_KEY, JSON.stringify(data));
+    } catch (error) {
+        console.error("Unable to persist workout changes.", error);
+        showToast(error.message || "Unable to save workout data. Check device storage.");
+        return false;
+    }
+
+    invalidateLeaderboardCache();
+    const user = auth?.currentUser;
+    if (user) {
+        syncLocalToCloud(user.uid, {}, data, {}, exerciseId)
+            .catch((syncError) => {
+                console.error("❌ Direct upload sync failed:", syncError);
+            })
+            .finally(invalidateLeaderboardCache);
+    }
+    return true;
 }
 
 let saveTimeout;
@@ -221,10 +509,11 @@ export function migrateToMultiExercise(data) {
         ["manualGoal", "goalMode", "thresholdMode", "onTrackDays"].forEach((key) => delete data.settings[key]);
 
         try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+            writeStoredValue(STORAGE_KEY, JSON.stringify(data));
             console.log("✅ Migration committed to storage.");
         } catch (e) {
             console.error("❌ Migration save failed:", e);
+            showToast(e.message || "Unable to save migrated workout data.");
         }
     }
     return data;
@@ -488,9 +777,9 @@ function calculateTrendLabel(dailyHistoryArray, dailyGoal, currentGoals) {
 // 🚀 CORE EXPORT PIPELINE
 // =========================================================================
 
-export function computeStats(exerciseId = state.currentExercise) {
+export function computeStats(exerciseId = state.currentExercise, dataOverride = null) {
     if (!exerciseId || !EXERCISE_LIB[exerciseId]) return null;
-    const data = loadData();
+    const data = dataOverride || loadData();
 
     const config = EXERCISE_LIB[exerciseId];
     const isSeconds = config.unit === "seconds" || config.unit === "sec";
@@ -593,7 +882,7 @@ export function computeStats(exerciseId = state.currentExercise) {
     let restStreak = 0;
     if (loopStats.lastActiveDateStr && todayTotal === 0) {
         const lastDate = new Date(loopStats.lastActiveDateStr + "T00:00:00");
-        restStreak = Math.floor((time.today - lastDate) / 86400000);
+        restStreak = Math.max(0, getCalendarDayDifference(time.today, lastDate));
     }
 
     // 7. Calculate Trends via the Coaching Engine
@@ -607,8 +896,8 @@ export function computeStats(exerciseId = state.currentExercise) {
     const firstDateStr = firstDateObj.toLocaleDateString(undefined, { month: "short", year: "numeric" }).toUpperCase();
 
     const startOfYear = new Date(time.today.getFullYear(), 0, 1);
-    const daysInYearSoFar = Math.max(Math.ceil((time.today - startOfYear) / 86400000), 1);
-    const totalDaysElapsed = Math.round(Math.abs(time.today - firstDateObj) / 86400000) + 1;
+    const daysInYearSoFar = getCalendarDayDifference(time.today, startOfYear) + 1;
+    const totalDaysElapsed = Math.abs(getCalendarDayDifference(time.today, firstDateObj)) + 1;
 
     const windowSize = Math.min(14, totalDaysElapsed);
     const milestoneInterval = isSeconds ? 10000 : 5000;
@@ -699,8 +988,14 @@ export function clearLocalData() {
         triggerHaptic("warning");
 
         // 3. Simple Wipe
-        localStorage.clear();
-        sessionStorage.clear();
+        try {
+            localStorage.clear();
+            sessionStorage.clear();
+        } catch (error) {
+            console.error("Unable to clear local storage.", error);
+            showToast("Unable to clear local data. Check browser storage permissions.");
+            return;
+        }
 
         // Show toast notification and refresh
         showToast("Local database cleared.");
@@ -817,6 +1112,13 @@ function validateBackupSettings(settings) {
     return validated;
 }
 
+function validateTheme(theme) {
+    if (theme !== "auto" && theme !== "light" && theme !== "dark") {
+        throw new TypeError("Backup theme must be auto, light, or dark.");
+    }
+    return theme;
+}
+
 function validateEnabledExercises(exercises) {
     if (
         !Array.isArray(exercises) ||
@@ -839,9 +1141,10 @@ function parseBackup(jsonString) {
     let workouts;
     let settings;
     let enabledExercises;
+    let theme;
 
     if (parsed.format !== undefined) {
-        const allowedKeys = new Set(["format", "version", "workouts", "settings", "enabledExercises"]);
+        const allowedKeys = new Set(["format", "version", "workouts", "settings", "enabledExercises", "theme"]);
         if (
             parsed.format !== BACKUP_FORMAT ||
             parsed.version !== BACKUP_VERSION ||
@@ -854,11 +1157,14 @@ function parseBackup(jsonString) {
         settings = parsed.settings;
         enabledExercises =
             parsed.enabledExercises === undefined ? undefined : validateEnabledExercises(parsed.enabledExercises);
+        theme = parsed.theme === undefined ? undefined : validateTheme(parsed.theme);
     } else {
         const legacyWorkouts = {};
         Object.entries(parsed).forEach(([key, value]) => {
             if (key === "settings") {
                 settings = value;
+            } else if (key === "theme") {
+                theme = validateTheme(value);
             } else if (key === "lastUpdated") {
                 if (typeof value !== "string" || Number.isNaN(Date.parse(value))) {
                     throw new TypeError("Backup lastUpdated value is invalid.");
@@ -875,6 +1181,7 @@ function parseBackup(jsonString) {
         workouts: validateWorkoutLogs(workouts),
         settings: validateBackupSettings(settings),
         enabledExercises,
+        theme,
     };
 }
 
@@ -935,12 +1242,13 @@ export function smartImport(jsonString) {
             }
         }
 
+        const saved = saveData(current);
+        if (!saved) throw new Error("Imported workout data could not be saved to this device.");
         if (imported.enabledExercises) {
-            localStorage.setItem("enabled_exercises", JSON.stringify(imported.enabledExercises));
+            writeStoredValue("enabled_exercises", JSON.stringify(imported.enabledExercises));
             state.enabledExercises = [...imported.enabledExercises];
         }
-
-        saveData(current);
+        if (imported.theme !== undefined) writeStoredValue("user-theme", imported.theme);
         alert(`Import Complete!\nAdded: ${newEntries} new days\nUpdated: ${mergedEntries} existing days.`);
         location.reload();
     } catch (error) {
@@ -961,6 +1269,15 @@ export async function exportData() {
         workouts,
         settings: validateBackupSettings(data.settings) || {},
         enabledExercises: [...state.enabledExercises],
+        theme: (() => {
+            const savedTheme = readStoredValue("user-theme") || "auto";
+            try {
+                return validateTheme(savedTheme);
+            } catch (error) {
+                console.warn("Invalid saved theme; exporting the default.", error);
+                return "auto";
+            }
+        })(),
     };
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
 
@@ -1012,6 +1329,7 @@ export async function nukeCloudData() {
     const uid = auth.currentUser.uid;
 
     try {
+        await ensureDb();
         console.log("🧨 Starting Cloud Nuke for UID:", uid);
 
         // 1. Delete Main User Doc
@@ -1059,22 +1377,16 @@ export async function nukeExerciseCloudData(exerciseId) {
     const uid = user.uid;
 
     try {
+        await ensureDb();
         console.log(`🧨 Starting Cloud Nuke for ${exerciseName} (UID: ${uid})`);
 
         // 1. Update the Main User Doc to drop this specific exercise data from the workouts object
-        const userRef = doc(getDb(), "users", uid);
         const localData = loadData();
 
-        // Strip exercise locally first to create a clean image payload
-        Object.keys(localData).forEach((dateKey) => {
-            if (localData[dateKey] && localData[dateKey][exerciseId]) {
-                delete localData[dateKey][exerciseId];
-            }
+        const syncedData = await syncLocalToCloud(user.uid, {}, localData, {}, exerciseId, {
+            deleteExerciseId: exerciseId,
+            persistMergedLocally: false,
         });
-        localData.lastUpdated = new Date().toISOString();
-
-        // Overwrite the user cloud document with the stripped image
-        await setDoc(userRef, { workouts: localData, lastUpdated: localData.lastUpdated }, { merge: true });
 
         // 2. Query and delete ONLY the standings documents matching this user AND this exercise
         const standingsRef = collection(getDb(), "standings");
@@ -1093,16 +1405,18 @@ export async function nukeExerciseCloudData(exerciseId) {
         );
         if (confirm3) {
             // Bypass the logged-in safety check by running the logic directly since cloud is already updated
-            Object.keys(localData).forEach((dateKey) => {
+            Object.keys(syncedData || {}).forEach((dateKey) => {
                 if (
                     dateKey !== "settings" &&
                     dateKey !== "lastUpdated" &&
-                    Object.keys(localData[dateKey]).length === 0
+                    dateKey !== "syncRevisions" &&
+                    isRecord(syncedData[dateKey]) &&
+                    Object.keys(syncedData[dateKey]).length === 0
                 ) {
-                    delete localData[dateKey];
+                    delete syncedData[dateKey];
                 }
             });
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(localData));
+            if (syncedData) writeStoredValue(STORAGE_KEY, JSON.stringify(syncedData));
             showToast(`Local records for ${exerciseName} cleared.`);
             if (typeof refreshStateAndUI === "function") refreshStateAndUI();
         }
@@ -1208,7 +1522,7 @@ export function seedTestData() {
     data.lastUpdated = new Date().toISOString();
 
     // Save to LocalStorage
-    localStorage.setItem("workout-data", JSON.stringify(data));
+    writeStoredValue("workout-data", JSON.stringify(data));
 
     console.log("✅ Test Data Seeded!");
     console.log("Gap: Last 23 days are empty.");

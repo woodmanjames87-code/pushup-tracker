@@ -1,14 +1,79 @@
 import "./vendor/chart.js";
 // prettier-ignore
-import { auth, getDb, collection, query, orderBy, limit, getDocs, getDocsFromServer, where, reconcileData } from "./init-firebase.js";
+import {
+    auth,
+    getDb,
+    ensureDb,
+    collection,
+    query,
+    orderBy,
+    limit,
+    getDocs,
+    getDocsFromServer,
+    where,
+    reconcileData,
+} from "./init-firebase.js";
 import { elements } from "./dom.js";
 // prettier-ignore
-import { state, computeStats, getQuickWeekly, EXERCISE_LIB, debounceSave, loadData, saveData, getDateKey, getTodayId, getYesterdayId, getWeekId, getMonthId, getYearId, getPreviousPeriodId } from "./store.js";
+import {
+    state,
+    computeStats,
+    getQuickWeekly,
+    EXERCISE_LIB,
+    debounceSave,
+    loadData,
+    saveData,
+    getDateKey,
+    getTodayId,
+    getYesterdayId,
+    getWeekId,
+    getMonthId,
+    getYearId,
+    getPreviousPeriodId,
+    readStoredValue,
+    writeStoredValue,
+} from "./store.js";
 
 /*************************************************
  * NAVIGATION
  *************************************************/
 let pageTransitionId = 0;
+const leaderboardQueryCache = new Map();
+const pendingLeaderboardQueries = new Map();
+const LEADERBOARD_CACHE_TTL_MS = 30000;
+let leaderboardCacheGeneration = 0;
+let singleLeaderboardRequestId = 0;
+let matrixLeaderboardRequestId = 0;
+
+async function getCachedLeaderboardQuery(key, load) {
+    const now = Date.now();
+    const cached = leaderboardQueryCache.get(key);
+    if (cached && cached.expiresAt > now) return cached.value;
+    if (pendingLeaderboardQueries.has(key)) return pendingLeaderboardQueries.get(key);
+
+    const generation = leaderboardCacheGeneration;
+    const pending = load()
+        .then((value) => {
+            if (generation === leaderboardCacheGeneration) {
+                leaderboardQueryCache.set(key, { value, expiresAt: Date.now() + LEADERBOARD_CACHE_TTL_MS });
+                while (leaderboardQueryCache.size > 40) {
+                    leaderboardQueryCache.delete(leaderboardQueryCache.keys().next().value);
+                }
+            }
+            return value;
+        })
+        .finally(() => {
+            if (pendingLeaderboardQueries.get(key) === pending) pendingLeaderboardQueries.delete(key);
+        });
+    pendingLeaderboardQueries.set(key, pending);
+    return pending;
+}
+
+export function invalidateLeaderboardCache() {
+    leaderboardCacheGeneration++;
+    leaderboardQueryCache.clear();
+    pendingLeaderboardQueries.clear();
+}
 
 function showPage(pageId) {
     const indexMap = { overview: 0, tracker: 1, leaderboard: 2, settings: 3 };
@@ -118,8 +183,8 @@ function syncLeaderboardDOMWithStorage() {
     if (!lb) return;
 
     // 1. Retrieve preferences from localStorage
-    const savedMode = localStorage.getItem("dg_lb_mode") || "single";
-    const savedFilter = localStorage.getItem("dg_lb_filter");
+    const savedMode = readStoredValue("dg_lb_mode") || "single";
+    const savedFilter = readStoredValue("dg_lb_filter");
 
     // 2. Track our active button elements so we can extract their text labels later
     let activeBtnElement = null;
@@ -507,6 +572,7 @@ function buildExerciseToggles() {
         const input = row.querySelector("input");
         input.addEventListener("change", (e) => {
             const id = e.target.getAttribute("data-ex");
+            const previousEnabled = [...state.enabledExercises];
 
             if (e.target.checked) {
                 if (!state.enabledExercises.includes(id)) {
@@ -524,7 +590,14 @@ function buildExerciseToggles() {
             }
 
             // Save state
-            localStorage.setItem("enabled_exercises", JSON.stringify(state.enabledExercises));
+            try {
+                writeStoredValue("enabled_exercises", JSON.stringify(state.enabledExercises));
+            } catch (error) {
+                state.enabledExercises = previousEnabled;
+                e.target.checked = previousEnabled.includes(id);
+                showToast(error.message);
+                return;
+            }
 
             triggerHaptic("success");
 
@@ -577,7 +650,11 @@ function setActiveExercise(id, silent = false) {
 
     // Update State
     state.currentExercise = id;
-    localStorage.setItem("lastExercise", id);
+    try {
+        writeStoredValue("lastExercise", id);
+    } catch (error) {
+        showToast(error.message);
+    }
 
     // Update UI Elements
     const label = elements.activeExerciseName;
@@ -624,7 +701,7 @@ function refreshStateAndUI() {
     }
 
     // --- 3. THEME & NAVIGATION ---
-    const savedTheme = localStorage.getItem("user-theme") || "auto";
+    const savedTheme = readStoredValue("user-theme") || "auto";
     setTheme(savedTheme);
 
     const hash = location.hash.substring(1);
@@ -1177,6 +1254,7 @@ function updateBgImage(exId) {
  *************************************************/
 async function fetchLeaderboard(passedFilter = null) {
     console.log("fetchLeaderboard triggered...", passedFilter);
+    const requestId = ++singleLeaderboardRequestId;
     // Hide the staggered podium by default (will be shown if data exists)
     const el = elements.leaderboard;
     el.podiumOverlay.hidden = true;
@@ -1201,12 +1279,6 @@ async function fetchLeaderboard(passedFilter = null) {
     const activeBtn = Array.from(el.filterButtons || []).find((btn) => btn.classList.contains("active"));
     const filter = passedFilter || (activeBtn ? activeBtn.getAttribute("data-filter") : "stats.daily");
 
-    // 2. Safety Guard
-    if (!getDb()) {
-        el.list.innerHTML = "<p style='text-align:center; opacity:0.5;'>Connecting to cloud...</p>";
-        return;
-    }
-
     const now = new Date();
     const exerciseId = state.currentExercise || "pushups"; // 🚀 Added context
     let displayLabel = "";
@@ -1226,6 +1298,7 @@ async function fetchLeaderboard(passedFilter = null) {
 
     try {
         el.list.innerHTML = `<div class="loading-state"><span class="dots-container">Loading</span></div>`;
+        const db = await ensureDb();
 
         let leaderboardData = [];
 
@@ -1233,7 +1306,7 @@ async function fetchLeaderboard(passedFilter = null) {
         if (filter === "stats.daily") {
             drawPodium(null);
             // --- KEEPING YOUR ORIGINAL DAILY LOGIC (Users Collection) ---
-            const standingsRef = collection(getDb(), "standings");
+            const standingsRef = collection(db, "standings");
 
             // Inside fetchLeaderboard (Daily Section)
             const qToday = query(
@@ -1249,7 +1322,16 @@ async function fetchLeaderboard(passedFilter = null) {
                 limit(30),
             );
 
-            const [snapToday, snapYest] = await Promise.all([getDocsFromServer(qToday), getDocsFromServer(qYest)]);
+            const [snapToday, snapYest] = await Promise.all([
+                getCachedLeaderboardQuery(
+                    `daily:${user.uid}:${exerciseId}:${getTodayId()}`,
+                    () => getDocsFromServer(qToday),
+                ),
+                getCachedLeaderboardQuery(
+                    `daily:${user.uid}:${exerciseId}:${getYesterdayId()}`,
+                    () => getDocsFromServer(qYest),
+                ),
+            ]);
             const userMap = new Map();
 
             // 1. First, add everyone who was active YESTERDAY
@@ -1297,14 +1379,7 @@ async function fetchLeaderboard(passedFilter = null) {
             // ... inside the else (Historical Logic) block ...
             const typeKey = fieldName === "week" ? "weekly" : fieldName === "month" ? "monthly" : "yearly";
 
-            // 1. Fetch the data using your existing function
-            const podiumData = await fetchPreviousPodium(typeKey, idValue);
-
-            // 2. Call the DRAW function (make sure this matches the name in your JS)
-            drawPodium(podiumData, filter);
-
-            // Query the 'standings' collection
-            const standingsRef = collection(getDb(), "standings");
+            const standingsRef = collection(db, "standings");
             const q = query(
                 standingsRef,
                 where("periodId", "==", idValue),
@@ -1313,7 +1388,15 @@ async function fetchLeaderboard(passedFilter = null) {
                 limit(20),
             );
 
-            const querySnapshot = await getDocsFromServer(q);
+            const [podiumData, querySnapshot] = await Promise.all([
+                fetchPreviousPodium(typeKey, idValue, user.uid),
+                getCachedLeaderboardQuery(
+                    `period:${user.uid}:${exerciseId}:${typeKey}:${idValue}`,
+                    () => getDocsFromServer(q),
+                ),
+            ]);
+            if (requestId !== singleLeaderboardRequestId) return;
+            drawPodium(podiumData, filter);
 
             querySnapshot.forEach((doc) => {
                 const d = doc.data();
@@ -1324,6 +1407,8 @@ async function fetchLeaderboard(passedFilter = null) {
                 });
             });
         }
+
+        if (requestId !== singleLeaderboardRequestId) return;
 
         // 5. Render (No changes here)
         el.list.innerHTML = "";
@@ -1368,12 +1453,13 @@ async function fetchLeaderboard(passedFilter = null) {
             el.list.append(row);
         });
     } catch (err) {
+        if (requestId !== singleLeaderboardRequestId) return;
         console.error("Leaderboard failed:", err);
         el.list.innerHTML = `<p style="text-align:center; opacity:0.5; margin-top:40px;">Failed to load leaderboard.</p>`;
     }
 }
 // Fetch Previous Podium Data for Leaderboard
-async function fetchPreviousPodium(type, currentPeriodId) {
+async function fetchPreviousPodium(type, currentPeriodId, userId = auth?.currentUser?.uid || "anonymous") {
     const prevId = getPreviousPeriodId(type, currentPeriodId);
     const exerciseId = state.currentExercise;
 
@@ -1385,7 +1471,10 @@ async function fetchPreviousPodium(type, currentPeriodId) {
         limit(3),
     );
 
-    const snap = await getDocsFromServer(q);
+    const snap = await getCachedLeaderboardQuery(
+        `podium:${userId}:${exerciseId}:${type}:${prevId}`,
+        () => getDocsFromServer(q),
+    );
     return snap.docs.map((doc) => doc.data());
 }
 // Leaderboard Podium Render
@@ -1454,6 +1543,7 @@ function hidePodiumOverlay() {
 // New: Matrix fetch and render for All Exercises view
 async function fetchAndRenderMatrix(matrixTimeframe = null) {
     console.log("fetchAndRenderMatrix triggered...", matrixTimeframe);
+    const requestId = ++matrixLeaderboardRequestId;
     const el = elements.leaderboard;
 
     if (!el || !el.matrixViewContainer) {
@@ -1470,12 +1560,6 @@ async function fetchAndRenderMatrix(matrixTimeframe = null) {
                 <p style="margin-top: 10px; margin-bottom: 20px;">Sign in to Google to see your rank and compare stats with the community.</p>
             </div>
         `;
-        return;
-    }
-
-    // Guard: DB connection
-    if (!getDb()) {
-        el.matrixViewContainer.innerHTML = "<p style='text-align:center; opacity:0.5;'>Connecting to cloud...</p>";
         return;
     }
 
@@ -1504,12 +1588,16 @@ async function fetchAndRenderMatrix(matrixTimeframe = null) {
     el.matrixViewContainer.innerHTML = `<div class="loading-state"><span class="dots-container">Loading</span></div>`;
 
     try {
+        const db = await ensureDb();
         const matrixData = {};
 
-        const standingsRef = collection(getDb(), "standings");
+        const standingsRef = collection(db, "standings");
         const q = query(standingsRef, where("periodId", "==", idValue), where("type", "==", typeKey));
 
-        const snap = await getDocsFromServer(q);
+        const snap = await getCachedLeaderboardQuery(
+            `matrix:${user.uid}:${typeKey}:${idValue}`,
+            () => getDocsFromServer(q),
+        );
 
         snap.forEach((doc) => {
             const d = doc.data();
@@ -1592,8 +1680,9 @@ async function fetchAndRenderMatrix(matrixTimeframe = null) {
 
         html += `</tbody></table></div>`;
 
-        el.matrixViewContainer.innerHTML = html;
+        if (requestId === matrixLeaderboardRequestId) el.matrixViewContainer.innerHTML = html;
     } catch (err) {
+        if (requestId !== matrixLeaderboardRequestId) return;
         console.error("Matrix failed:", err);
         el.matrixViewContainer.innerHTML = `<p style="text-align:center; opacity:0.5; margin-top:40px;">Failed to load matrix view.</p>`;
     }
@@ -1612,6 +1701,7 @@ function escapeHtml(value) {
  ***********************/
 function setTheme(theme) {
     const htmlElement = document.documentElement;
+    if (!["auto", "light", "dark"].includes(theme)) theme = "auto";
     let appearance = theme;
 
     if (theme === "auto") {
@@ -1620,7 +1710,11 @@ function setTheme(theme) {
 
     // Apply the theme to the data-theme attribute for CSS to pick up
     htmlElement.setAttribute("data-theme", appearance);
-    localStorage.setItem("user-theme", theme);
+    try {
+        writeStoredValue("user-theme", theme);
+    } catch (error) {
+        showToast(error.message);
+    }
 
     // Update the button styles in the settings page
     elements.settings.themeButtons.forEach((btn) => {

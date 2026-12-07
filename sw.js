@@ -1,5 +1,6 @@
-const VERSION = "v5.0.7.3"; // Increment this to update the app
+const VERSION = "v5.0.7.4"; // Increment this to update the app
 const CACHE_NAME = `DailyGrind-${VERSION}`;
+const INSTALL_FETCH_TIMEOUT_MS = 5000;
 
 const ASSETS = [
     "./",
@@ -21,6 +22,8 @@ const ASSETS = [
     "js/vendor/firebase/firebase-firestore.js",
     // --- Manifest & Icons ---
     "webmanifest.json",
+    "favicon-16x16.png",
+    "favicon-32x32.png",
     "img/Google_G_logo.png",
     "img/dailygrind-icon.PNG",
     "img/screenshot-mobile.png",
@@ -51,25 +54,40 @@ const REQUIRED_ASSETS = new Set([
     "js/vendor/firebase/firebase-auth.js",
     "js/vendor/firebase/firebase-firestore.js",
     "webmanifest.json",
+    "favicon-16x16.png",
+    "favicon-32x32.png",
 ]);
+
+async function cacheAsset(cache, assetUrl) {
+    const url = new URL(assetUrl, self.registration.scope);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), INSTALL_FETCH_TIMEOUT_MS);
+
+    try {
+        const response = await fetch(new Request(url, { cache: "reload", signal: controller.signal }));
+        if (!response.ok) throw new Error(`Unexpected status ${response.status}`);
+        await cache.put(url.href, response);
+    } finally {
+        clearTimeout(timeoutId);
+    }
+}
 
 // 1. Install
 self.addEventListener("install", (event) => {
-    // 1. Force the SW to take over immediately
-    self.skipWaiting();
-
     event.waitUntil(
-        caches.open(CACHE_NAME).then((cache) => {
-            // 2. Map through assets so one failure doesn't break the whole install
-            return Promise.all(
-                ASSETS.map((url) => {
-                    return cache.add(url).catch((err) => {
-                        console.error(`PWA: Failed to cache file: ${url}`, err);
-                        if (REQUIRED_ASSETS.has(url)) throw err;
-                    });
-                }),
-            );
-        }),
+        Promise.all([
+            self.skipWaiting(),
+            caches.open(CACHE_NAME).then((cache) =>
+                Promise.all(
+                    ASSETS.map((url) => {
+                        return cacheAsset(cache, url).catch((err) => {
+                            console.error(`PWA: Failed to cache file: ${url}`, err);
+                            if (REQUIRED_ASSETS.has(url)) throw err;
+                        });
+                    }),
+                ),
+            ),
+        ]),
     );
 });
 
@@ -83,7 +101,7 @@ self.addEventListener("activate", (event) => {
             caches.keys().then((cacheNames) => {
                 return Promise.all(
                     cacheNames.map((cache) => {
-                        if (cache !== CACHE_NAME) {
+                        if (cache.startsWith("DailyGrind-") && cache !== CACHE_NAME) {
                             console.log("Service Worker: Clearing Old Cache");
                             return caches.delete(cache);
                         }
@@ -96,48 +114,39 @@ self.addEventListener("activate", (event) => {
 
 // 3. Fetch
 self.addEventListener("fetch", (event) => {
-    const url = event.request.url;
-
-    // Skip external Firebase/Google API calls
-    if (url.includes("googleapis.com") || url.includes("firebaseapp.com")) {
-        return;
-    }
-
     // Only handle GET requests
     if (event.request.method !== "GET") return;
 
+    const requestUrl = new URL(event.request.url);
+    const scopeUrl = new URL(self.registration.scope);
+    if (requestUrl.origin !== scopeUrl.origin || !requestUrl.pathname.startsWith(scopeUrl.pathname)) return;
+
     event.respondWith(
-        caches.match(event.request).then((cachedResponse) => {
-            // 1. Fire off the background revalidation check
-            const fetchPromise = fetch(event.request)
-                .then((networkResponse) => {
-                    if (networkResponse && networkResponse.status === 200 && networkResponse.type === "basic") {
-                        const responseToCache = networkResponse.clone();
-                        caches.open(CACHE_NAME).then((cache) => {
-                            cache.put(event.request, responseToCache);
-                        });
-                    }
-                    return networkResponse;
-                })
-                .catch(() => {
-                    // Silently absorb network errors when offline or on poor connection
-                });
+        (async () => {
+            const cache = await caches.open(CACHE_NAME);
+            const cachedResponse = await cache.match(event.request, { ignoreSearch: true });
+            if (cachedResponse) return cachedResponse;
 
-            // 2. IF WE HAVE A CACHED MATCH: Return it instantly (0ms)
-            if (cachedResponse) {
-                return cachedResponse;
-            }
+            try {
+                const networkResponse = await fetch(event.request);
+                if (networkResponse.ok && networkResponse.type === "basic") {
+                    await cache.put(event.request, networkResponse.clone());
+                }
+                return networkResponse;
+            } catch (error) {
+                if (event.request.mode === "navigate") {
+                    const indexUrl = new URL("index.html", scopeUrl);
+                    const indexResponse = await cache.match(indexUrl.href);
+                    if (indexResponse) return indexResponse;
+                }
 
-            // 3. IF CACHE MISSED & IT'S A PAGE NAVIGATION: Fall back to index.html immediately!
-            if (event.request.mode === "navigate") {
-                return caches.match("index.html").then((indexResponse) => {
-                    return indexResponse || fetchPromise;
+                return new Response("This resource is unavailable while offline.", {
+                    status: 503,
+                    statusText: "Service Unavailable",
+                    headers: { "Content-Type": "text/plain; charset=utf-8" },
                 });
             }
-
-            // 4. Otherwise wait for network (for unexpected external assets)
-            return fetchPromise;
-        }),
+        })(),
     );
 });
 

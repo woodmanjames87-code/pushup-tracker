@@ -1,33 +1,6 @@
 // js/init-firebase.js
 import { elements } from "./dom.js";
 import { refreshStateAndUI, getDisplayUsername, showToast } from "./ui.js";
-import { initializeApp } from "./vendor/firebase/firebase-app.js";
-import {
-    getAuth,
-    signInWithPopup,
-    GoogleAuthProvider,
-    onAuthStateChanged,
-    signInWithEmailAndPassword,
-    updateProfile,
-} from "./vendor/firebase/firebase-auth.js";
-import {
-    getFirestore,
-    initializeFirestore,
-    persistentLocalCache, // 🚀 Keeps background upload queueing active
-    terminate,
-    doc,
-    setDoc,
-    getDoc,
-    deleteDoc,
-    writeBatch, // 🚀 Preserves your original batch code
-    collection,
-    query,
-    orderBy,
-    limit,
-    getDocs,
-    getDocsFromServer, // 🚀 Added to force leaderboard cloud-bypassing
-    where,
-} from "./vendor/firebase/firebase-firestore.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyCPXMYnQufpyWx6zXznDpJtMukbtLA-Vfo",
@@ -39,32 +12,104 @@ const firebaseConfig = {
     measurementId: "G-R8L7NNJ79M",
 };
 
-// 1. Core instances created immediately
-const app = initializeApp(firebaseConfig);
-export const auth = getAuth(app);
-
+let app = null;
+let authInstance = null;
+let authApi = null;
+let firestoreApi = null;
 let underlyingDb = null;
-let currentMode = null; // 🕵️‍♂️ Track if we are currently 'websocket' or 'long-polling'
+let currentMode = null;
+let authLoadPromise = null;
+let firestoreLoadPromise = null;
+let dbInitializationPromise = null;
+
+export const auth = {
+    get currentUser() {
+        return authInstance?.currentUser || null;
+    },
+    signOut() {
+        return signOut();
+    },
+};
+
+export let googleProvider = null;
+
+async function ensureAuth() {
+    if (authInstance) return authInstance;
+    if (!authLoadPromise) {
+        authLoadPromise = Promise.all([
+            import("./vendor/firebase/firebase-app.js"),
+            import("./vendor/firebase/firebase-auth.js"),
+        ])
+            .then(([appModule, authModule]) => {
+                app = appModule.initializeApp(firebaseConfig);
+                authApi = authModule;
+                authInstance = authModule.getAuth(app);
+                googleProvider = new authModule.GoogleAuthProvider();
+                return authInstance;
+            })
+            .catch((error) => {
+                authLoadPromise = null;
+                throw error;
+            });
+    }
+    return authLoadPromise;
+}
+
+async function ensureFirestoreApi() {
+    if (firestoreApi) return firestoreApi;
+    if (!firestoreLoadPromise) {
+        firestoreLoadPromise = import("./vendor/firebase/firebase-firestore.js")
+            .then((module) => {
+                firestoreApi = module;
+                return module;
+            })
+            .catch((error) => {
+                firestoreLoadPromise = null;
+                throw error;
+            });
+    }
+    return firestoreLoadPromise;
+}
 
 export function getDb() {
-    if (!underlyingDb) {
-        console.log("⏱️ Database accessed before network test finished. Defaulting immediately.");
-        underlyingDb = initializeFirestore(app, { localCache: persistentLocalCache() });
-        currentMode = "websocket";
-    }
     return underlyingDb;
 }
 
-// 🎯 EXPORT THIS: So main.js can call it during a wake-up refresh
+export async function ensureDb() {
+    if (!underlyingDb) await determineNetworkAndInit();
+    return underlyingDb;
+}
+
 export async function determineNetworkAndInit(isWakeUp = false) {
+    if (dbInitializationPromise) {
+        await dbInitializationPromise;
+        if (!isWakeUp) return underlyingDb;
+    }
+
+    const initialization = configureNetworkAndInit(isWakeUp);
+    dbInitializationPromise = initialization;
+    try {
+        return await initialization;
+    } finally {
+        if (dbInitializationPromise === initialization) dbInitializationPromise = null;
+    }
+}
+
+async function configureNetworkAndInit(isWakeUp) {
+    await ensureAuth();
+    const firestore = await ensureFirestoreApi();
     let forceLongPolling = false;
     try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 1500);
 
         const testUrl = "https://firestore.googleapis.com/v1/projects/my-pushup-tracker-2367b/databases";
-        const response = await fetch(testUrl, { signal: controller.signal });
-        clearTimeout(timeoutId);
+        let response;
+        try {
+            response = await fetch(testUrl, { signal: controller.signal });
+        } finally {
+            clearTimeout(timeoutId);
+        }
 
         if (response.status !== 401 && response.status !== 200) {
             throw new Error("Network hijacked");
@@ -80,8 +125,8 @@ export async function determineNetworkAndInit(isWakeUp = false) {
     // 🔄 First boot: create the DB instance with the detected network mode
     if (!underlyingDb) {
         console.log(`🔄 Configuring Firestore instance for environment: ${targetMode}`);
-        underlyingDb = initializeFirestore(app, {
-            localCache: persistentLocalCache(),
+        underlyingDb = firestore.initializeFirestore(app, {
+            localCache: firestore.persistentLocalCache(),
             ...(forceLongPolling && { experimentalForceLongPolling: true }),
         });
         currentMode = targetMode;
@@ -92,49 +137,67 @@ export async function determineNetworkAndInit(isWakeUp = false) {
     if (underlyingDb && currentMode !== targetMode) {
         console.log(`🔄 Reconfiguring Firestore instance for environment: ${targetMode}`);
 
-        // 🚀 SAFETYSNAP: Kill the old instance cleanly so the new settings take hold
         try {
-            await terminate(underlyingDb);
+            await firestore.terminate(underlyingDb);
         } catch (e) {
             console.warn("Error shutting down previous Firestore instance:", e);
         }
 
-        underlyingDb = initializeFirestore(app, {
-            localCache: persistentLocalCache(),
+        underlyingDb = firestore.initializeFirestore(app, {
+            localCache: firestore.persistentLocalCache(),
             ...(forceLongPolling && { experimentalForceLongPolling: true }),
         });
         currentMode = targetMode;
 
         if (isWakeUp) {
-            reconcileData();
+            await reconcileData();
         }
     }
 }
 
-// Kick it off on initial boot
-determineNetworkAndInit();
+function firestoreMethod(name, ...args) {
+    if (!firestoreApi) throw new Error(`Firestore is not initialized before calling ${name}().`);
+    return firestoreApi[name](...args);
+}
 
-export const googleProvider = new GoogleAuthProvider();
+export async function signInWithPopup(_auth, provider) {
+    await ensureAuth();
+    return authApi.signInWithPopup(authInstance, provider);
+}
 
-// 2. Export methods directly so other files can import them
-export {
-    signInWithPopup,
-    onAuthStateChanged,
-    signInWithEmailAndPassword,
-    updateProfile,
-    doc,
-    setDoc,
-    getDoc,
-    deleteDoc,
-    writeBatch,
-    collection,
-    query,
-    orderBy,
-    limit,
-    getDocs,
-    getDocsFromServer, // 🎯 Exposed for leaderboard bypass
-    where,
-};
+export async function signInWithEmailAndPassword(_auth, email, password) {
+    await ensureAuth();
+    return authApi.signInWithEmailAndPassword(authInstance, email, password);
+}
+
+export async function updateProfile(user, profile) {
+    await ensureAuth();
+    return authApi.updateProfile(user, profile);
+}
+
+export async function onAuthStateChanged(_auth, callback) {
+    await ensureAuth();
+    return authApi.onAuthStateChanged(authInstance, callback);
+}
+
+export async function signOut() {
+    await ensureAuth();
+    return authApi.signOut(authInstance);
+}
+
+export const doc = (...args) => firestoreMethod("doc", ...args);
+export const setDoc = (...args) => firestoreMethod("setDoc", ...args);
+export const getDoc = (...args) => firestoreMethod("getDoc", ...args);
+export const runTransaction = (...args) => firestoreMethod("runTransaction", ...args);
+export const deleteDoc = (...args) => firestoreMethod("deleteDoc", ...args);
+export const writeBatch = (...args) => firestoreMethod("writeBatch", ...args);
+export const collection = (...args) => firestoreMethod("collection", ...args);
+export const query = (...args) => firestoreMethod("query", ...args);
+export const orderBy = (...args) => firestoreMethod("orderBy", ...args);
+export const limit = (...args) => firestoreMethod("limit", ...args);
+export const getDocs = (...args) => firestoreMethod("getDocs", ...args);
+export const getDocsFromServer = (...args) => firestoreMethod("getDocsFromServer", ...args);
+export const where = (...args) => firestoreMethod("where", ...args);
 
 console.log("Firebase module initialized.");
 
@@ -142,8 +205,10 @@ console.log("Firebase module initialized.");
  * DATA & CLOUD SYNC
  *************************************************/
 export async function initAuthListener() {
-    if (onAuthStateChanged) {
-        onAuthStateChanged(auth, async (user) => {
+    if (elements.ui?.authBtn) elements.ui.authBtn.onclick = startCloudSync;
+    try {
+        await ensureAuth();
+        authApi.onAuthStateChanged(authInstance, async (user) => {
             if (!elements.ui?.authBtn) return;
 
             if (user) {
@@ -168,19 +233,23 @@ export async function initAuthListener() {
                 const hasLocalWorkouts = Object.keys(localData).some((key) => /^\d{4}-\d{2}-\d{2}$/.test(key));
 
                 if (!hasLocalWorkouts && !localData.lastUpdated) {
-                    const userRef = doc(getDb(), "users", user.uid);
-
                     try {
+                        const db = await ensureDb();
+                        const userRef = doc(db, "users", user.uid);
                         const userSnap = await getDoc(userRef);
 
                         if (userSnap.exists() && userSnap.data().workouts) {
-                            localStorage.setItem(storeModule.STORAGE_KEY, JSON.stringify(userSnap.data().workouts));
+                            storeModule.writeStoredValue(
+                                storeModule.STORAGE_KEY,
+                                JSON.stringify(userSnap.data().workouts),
+                            );
                         }
                     } catch (error) {
                         console.warn(
                             "⚠️ Could not fetch cloud workout data; falling back to local cached data.",
                             error,
                         );
+                        if (error.name === "StorageWriteError") showToast(error.message);
                     }
                 }
 
@@ -197,16 +266,18 @@ export async function initAuthListener() {
                 elements.ui.authBtn.onclick = startCloudSync;
             }
         });
-    } else {
-        setTimeout(initAuthListener, 100);
+    } catch (error) {
+        console.error("Firebase auth initialization failed.", error);
     }
 }
 
 async function startCloudSync() {
     try {
+        await ensureAuth();
         const result = await signInWithPopup(auth, googleProvider);
         const user = result.user;
-        const userRef = doc(getDb(), "users", user.uid);
+        const db = await ensureDb();
+        const userRef = doc(db, "users", user.uid);
         const userSnap = await getDoc(userRef);
 
         if (!userSnap.exists()) {
@@ -219,7 +290,7 @@ async function startCloudSync() {
             if (!localData.settings) localData.settings = {};
             localData.settings.username = finalAlias;
             localData.lastUpdated = new Date().toISOString();
-            localStorage.setItem(storeModule.STORAGE_KEY, JSON.stringify(localData));
+            storeModule.writeStoredValue(storeModule.STORAGE_KEY, JSON.stringify(localData));
 
             const activeExerciseId = storeModule.state.currentExercise || "pushups";
             const compiledStats = storeModule.computeStats(activeExerciseId);
@@ -244,39 +315,98 @@ async function startCloudSync() {
         }
     } catch (error) {
         console.error("Login failed:", error);
+        showToast("Login or cloud initialization failed. Check your connection and try again.");
     }
 }
 
-export async function syncLocalToCloud(userId, compiledStats, localData, extraData = {}, targetExerciseId = null) {
+export async function syncLocalToCloud(
+    userId,
+    compiledStats,
+    localData,
+    extraData = {},
+    targetExerciseId = null,
+    syncOptions = {},
+) {
     if (!userId) return;
 
+    const { deleteExerciseId = null, persistMergedLocally = true } = syncOptions;
+    const db = await ensureDb();
     const storeModule = await import("./store.js");
     const exerciseId = targetExerciseId || storeModule.state.currentExercise || "pushups";
+    const data = localData && Object.keys(localData).length > 0 ? localData : storeModule.loadData();
+    if (!data.lastUpdated && !extraData.isInitialSetup && !deleteExerciseId) return;
 
-    let stats = compiledStats;
-    if (!stats || Object.keys(stats).length === 0) {
-        stats = storeModule.computeStats(exerciseId);
+    const fallbackUsername = data.settings?.username || getDisplayUsername(extraData);
+    const userRef = doc(db, "users", userId);
+    const syncedData = await runTransaction(db, async (transaction) => {
+        const cloudSnap = await transaction.get(userRef);
+        let mergedData = data;
+        let cloudUser = {};
+
+        if (cloudSnap.exists()) {
+            cloudUser = cloudSnap.data();
+            const cloudWorkouts = storeModule.normalizeStoredData(
+                cloudUser.workouts && typeof cloudUser.workouts === "object" && !Array.isArray(cloudUser.workouts)
+                    ? cloudUser.workouts
+                    : {},
+            );
+            mergedData = mergeWorkouts(data, cloudWorkouts, cloudUser.lastUpdated);
+            const cloudSettings =
+                cloudUser.settings && typeof cloudUser.settings === "object" && !Array.isArray(cloudUser.settings)
+                    ? storeModule.normalizeStoredData({ settings: cloudUser.settings }).settings
+                    : cloudWorkouts.settings;
+            const cloudGoals = cloudSettings?.goals || {};
+            const localGoals = data.settings?.goals || {};
+            mergedData.settings = {
+                ...(cloudSettings || {}),
+                ...(data.settings || {}),
+                goals: { ...cloudGoals, ...localGoals },
+            };
+        }
+
+        if (deleteExerciseId) {
+            mergedData = storeModule.createExerciseDeletionSnapshot(mergedData, deleteExerciseId);
+        }
+
+        const workoutDataChanged =
+            !cloudSnap.exists() || stableStringify(mergedData) !== stableStringify(
+                storeModule.normalizeStoredData(
+                    cloudUser.workouts && typeof cloudUser.workouts === "object" && !Array.isArray(cloudUser.workouts)
+                        ? cloudUser.workouts
+                        : {},
+                ),
+            );
+        mergedData.lastUpdated = workoutDataChanged
+            ? new Date().toISOString()
+            : cloudUser.lastUpdated || mergedData.lastUpdated || data.lastUpdated || new Date().toISOString();
+
+        transaction.set(
+            userRef,
+            {
+                uid: userId,
+                username: mergedData.settings?.username || fallbackUsername,
+                workouts: mergedData,
+                lastUpdated: mergedData.lastUpdated,
+                ...extraData,
+            },
+            { merge: true },
+        );
+        return mergedData;
+    });
+
+    if (persistMergedLocally && stableStringify(syncedData) !== stableStringify(data)) {
+        try {
+            storeModule.writeStoredValue(storeModule.STORAGE_KEY, JSON.stringify(syncedData));
+            refreshStateAndUI();
+        } catch (error) {
+            showToast(error.message);
+            throw error;
+        }
     }
 
-    const data = localData && Object.keys(localData).length > 0 ? localData : storeModule.loadData();
-    if (!data.lastUpdated && !extraData.isInitialSetup) return;
-
-    // 🚀 BACK TO BATCH WRITING: Reverting to original atomic batch operations
-    const batch = writeBatch(getDb());
-    const confirmedUsername = data.settings?.username || getDisplayUsername(extraData);
-
-    const userRef = doc(getDb(), "users", userId);
-    batch.set(
-        userRef,
-        {
-            uid: userId,
-            username: confirmedUsername,
-            workouts: data,
-            lastUpdated: data.lastUpdated || new Date().toISOString(),
-            ...extraData,
-        },
-        { merge: true },
-    );
+    const confirmedUsername = syncedData.settings?.username || fallbackUsername;
+    const stats = storeModule.computeStats(exerciseId, syncedData) || compiledStats || {};
+    const batch = writeBatch(db);
 
     const localTodayStr = storeModule.getTodayId();
     const localYesterdayStr = storeModule.getYesterdayId();
@@ -311,7 +441,7 @@ export async function syncLocalToCloud(userId, compiledStats, localData, extraDa
 
     // 2. Process each period with custom rules for Daily vs. Historical ranges
     allPeriods.forEach((p) => {
-        const ref = doc(getDb(), "standings", p.sid);
+        const ref = doc(db, "standings", p.sid);
 
         if (p.score && p.score > 0) {
             // --- CASE 1: HAS A SCORE -> UPDATE/CREATE STANDING ---
@@ -350,9 +480,11 @@ export async function syncLocalToCloud(userId, compiledStats, localData, extraDa
     } catch (err) {
         console.error("❌ Sync Error:", err);
     }
+    return syncedData;
 }
 
 export async function reconcileData() {
+    await ensureDb();
     const user = auth.currentUser;
     if (!user) return;
 
@@ -370,25 +502,38 @@ export async function reconcileData() {
 
         if (cloudSnap.exists()) {
             const cloud = cloudSnap.data();
-            const cloudWorkouts = cloud.workouts || {};
+            const cloudWorkouts = storeModule.normalizeStoredData(
+                cloud.workouts && typeof cloud.workouts === "object" && !Array.isArray(cloud.workouts)
+                    ? cloud.workouts
+                    : {},
+            );
+            const merged = mergeWorkouts(local, cloudWorkouts, cloud.lastUpdated);
+            const cloudSettings =
+                cloud.settings && typeof cloud.settings === "object" && !Array.isArray(cloud.settings)
+                    ? storeModule.normalizeStoredData({ settings: cloud.settings }).settings
+                    : cloudWorkouts.settings;
+            merged.settings = { ...(local.settings || {}), ...(cloudSettings || {}) };
 
-            const localTime = new Date(local.lastUpdated || 0).getTime();
-            const cloudTime = new Date(cloud.lastUpdated || 0).getTime();
+            const cloudComparison = { ...merged, lastUpdated: cloudWorkouts.lastUpdated || cloud.lastUpdated || "" };
+            const cloudNeedsUpdate = stableStringify(cloudComparison) !== stableStringify(cloudWorkouts);
+            merged.lastUpdated = cloudNeedsUpdate
+                ? new Date().toISOString()
+                : cloud.lastUpdated || cloudWorkouts.lastUpdated || local.lastUpdated || "";
 
-            if (localTime === 0 || cloudTime > localTime) {
-                console.log("☁️ Cloud data is newer. Updating local storage...");
-                const merged = mergeWorkouts(local, cloudWorkouts);
-
-                merged.settings = { ...(local.settings || {}), ...(cloud.settings || cloud.workouts?.settings || {}) };
-                merged.lastUpdated = cloud.lastUpdated;
-
-                localStorage.setItem(storageKey, JSON.stringify(merged));
+            const localNeedsUpdate = stableStringify(merged) !== stableStringify(local);
+            if (localNeedsUpdate) {
+                try {
+                    storeModule.writeStoredValue(storageKey, JSON.stringify(merged));
+                } catch (error) {
+                    showToast(error.message);
+                    throw error;
+                }
                 refreshStateAndUI();
-            } else if (localTime > cloudTime) {
-                console.log("📱 Local data is newer. Syncing up...");
+            }
+            if (cloudNeedsUpdate) {
                 const currentExerciseId = storeModule.state.currentExercise || "pushups";
                 const compiledStats = storeModule.computeStats(currentExerciseId);
-                await syncLocalToCloud(user.uid, compiledStats, local, {}, currentExerciseId);
+                await syncLocalToCloud(user.uid, compiledStats, merged, {}, currentExerciseId);
             }
         } else {
             console.log("🆕 Initializing cloud for new account...");
@@ -403,33 +548,86 @@ export async function reconcileData() {
     }
 }
 
-function mergeWorkouts(local, cloud) {
+function mergeWorkouts(local, cloud, cloudUpdatedAt = cloud.lastUpdated) {
     const merged = { ...local, ...cloud };
+    const revisions = { ...(local.syncRevisions || {}), ...(cloud.syncRevisions || {}) };
+    const dates = new Set([
+        ...Object.keys(local).filter((key) => /^\d{4}-\d{2}-\d{2}$/.test(key)),
+        ...Object.keys(cloud).filter((key) => /^\d{4}-\d{2}-\d{2}$/.test(key)),
+        ...Object.keys(local.syncRevisions || {}),
+        ...Object.keys(cloud.syncRevisions || {}),
+    ]);
 
-    Object.keys(cloud).forEach((date) => {
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    dates.forEach((date) => {
+        const localDay = local[date] || {};
+        const cloudDay = cloud[date] || {};
+        const exercises = new Set([
+            ...Object.keys(localDay),
+            ...Object.keys(cloudDay),
+            ...Object.keys(local.syncRevisions?.[date] || {}),
+            ...Object.keys(cloud.syncRevisions?.[date] || {}),
+        ]);
+        const mergedDay = {};
+        revisions[date] = { ...(local.syncRevisions?.[date] || {}), ...(cloud.syncRevisions?.[date] || {}) };
 
-        if (local[date] && cloud[date]) {
-            merged[date] = { ...local[date], ...cloud[date] };
+        exercises.forEach((exerciseId) => {
+            const localSets = Array.isArray(localDay[exerciseId]) ? localDay[exerciseId] : null;
+            const cloudSets = Array.isArray(cloudDay[exerciseId]) ? cloudDay[exerciseId] : null;
+            const localRevision =
+                local.syncRevisions?.[date]?.[exerciseId] ||
+                (localSets ? { updatedAt: local.lastUpdated, clientId: "legacy", deleted: false } : null);
+            const cloudRevision =
+                cloud.syncRevisions?.[date]?.[exerciseId] ||
+                (cloudSets ? { updatedAt: cloudUpdatedAt, clientId: "legacy", deleted: false } : null);
 
-            const allExercises = new Set([...Object.keys(local[date]), ...Object.keys(cloud[date])]);
+            let winner;
+            let winnerRevision;
+            if (!localRevision) {
+                winner = cloudSets;
+                winnerRevision = cloudRevision;
+            } else if (!cloudRevision) {
+                winner = localSets;
+                winnerRevision = localRevision;
+            } else if (compareRevisions(localRevision, cloudRevision) >= 0) {
+                winner = localSets;
+                winnerRevision = localRevision;
+            } else {
+                winner = cloudSets;
+                winnerRevision = cloudRevision;
+            }
 
-            allExercises.forEach((ex) => {
-                const localSets = local[date][ex] || [];
-                const cloudSets = cloud[date][ex] || [];
+            if (winner && !winnerRevision?.deleted) mergedDay[exerciseId] = [...winner];
+            if (winnerRevision) revisions[date][exerciseId] = winnerRevision;
+        });
 
-                if (Array.isArray(cloudSets) && Array.isArray(localSets)) {
-                    const localVolume = localSets.reduce((sum, r) => sum + (Number(r) || 0), 0);
-                    const cloudVolume = cloudSets.reduce((sum, r) => sum + (Number(r) || 0), 0);
-
-                    if (cloudVolume > localVolume) {
-                        merged[date][ex] = cloudSets;
-                    } else {
-                        merged[date][ex] = localSets;
-                    }
-                }
-            });
-        }
+        if (Object.keys(mergedDay).length) merged[date] = mergedDay;
+        else delete merged[date];
     });
+
+    Object.keys(revisions).forEach((date) => {
+        if (!Object.keys(revisions[date] || {}).length) delete revisions[date];
+    });
+    merged.syncRevisions = revisions;
     return merged;
+}
+
+function compareRevisions(left, right) {
+    const leftTime = Date.parse(left.updatedAt || "");
+    const rightTime = Date.parse(right.updatedAt || "");
+    const timeDifference = (Number.isNaN(leftTime) ? 0 : leftTime) - (Number.isNaN(rightTime) ? 0 : rightTime);
+    if (timeDifference !== 0) return timeDifference;
+    const clientOrder = String(left.clientId || "").localeCompare(String(right.clientId || ""));
+    if (clientOrder !== 0) return clientOrder;
+    return (left.sequence || 0) - (right.sequence || 0);
+}
+
+function stableStringify(value) {
+    if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+    if (value && typeof value === "object") {
+        return `{${Object.keys(value)
+            .sort()
+            .map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`)
+            .join(",")}}`;
+    }
+    return JSON.stringify(value);
 }

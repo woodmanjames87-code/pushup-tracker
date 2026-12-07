@@ -22,7 +22,7 @@ The goal is simple: make daily consistency visible through sets, totals, streaks
 ## 🛠 Tech Stack
 
 - **Frontend:** HTML5, CSS3, Vanilla JavaScript (ES modules)
-- **Data/Auth:** Firebase Authentication + Firestore (CDN SDK imports)
+- **Data/Auth:** Firebase Authentication + Firestore (locally bundled SDK modules, loaded on demand)
 - **Charts:** Chart.js (`js/vendor/chart.js`)
 - **PWA:** Web App Manifest + Service Worker
 
@@ -44,7 +44,9 @@ pushup-tracker/
 │   ├── store.js
 │   ├── ui.js
 │   ├── init-firebase.js
-│   └── vendor/chart.js
+│   └── vendor/
+│       ├── chart.js
+│       └── firebase/
 └── docs/
     └── matrix-feature-changes.md
 ```
@@ -78,17 +80,18 @@ pushup-tracker/
 ## ⚙️ Runtime Architecture (high level)
 
 1. `index.html` loads `js/main.js` as a module.
-2. `main.js` triggers initial render and listener setup.
-3. `store.js` computes stats and persists local data.
-4. `ui.js` renders tracker/overview/leaderboard/settings from store state.
-5. `init-firebase.js` handles authentication and cloud sync/reconciliation.
-6. `sw.js` provides offline caching and app update flow.
+2. `main.js` renders the local-first UI and wires interactions immediately.
+3. `store.js` validates localStorage data, computes stats, and persists workout changes.
+4. `ui.js` renders tracker/overview/leaderboard/settings from local state.
+5. `init-firebase.js` loads Firebase auth and Firestore modules only when cloud features are needed.
+6. `sw.js` serves same-origin app assets Cache-First and falls back to the cached app shell offline.
 
 ## 🗃️ Data Model Summary
 
 - Local storage key: `workout-data`
 - Workout entries are date-keyed (`YYYY-MM-DD`)
 - Each day stores per-exercise set arrays
+- Per-date/exercise revisions and deletion tombstones prevent older snapshots from restoring stale logs
 - Firestore collections:
-  - `users/{uid}` for user profile + workout snapshot
+  - `users/{uid}` for user profile + workout snapshot, merged transactionally in this single document
   - `standings/{period_exercise_uid}` for leaderboard periods
